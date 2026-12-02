@@ -2050,6 +2050,37 @@
         .doc details::details-content { transition: none; }
       }
     }
+
+    /* ============================================================================
+       标记的"一个编排时刻"
+       ----------------------------------------------------------------------------
+       一次标记 = 圆点盖章（180ms，只缩不放）+ 行底淡出（760ms）+ toast。
+       三件事各自不抢戏，合起来是一次"已记录"的反馈；没有任何回弹或发光。
+       ============================================================================ */
+    .mark-badge::before { transition: background var(--motion-state) linear, box-shadow var(--motion-state) linear; }
+    .mark-badge.just-marked::before { animation: dot-stamp 180ms var(--ease-out-strong); }
+    @keyframes dot-stamp { from { transform: scale(.65); } to { transform: scale(1); } }
+    .toc-row:has(.mark-badge.just-marked) { animation: row-stamp 760ms var(--ease-out-strong); }
+    @keyframes row-stamp {
+      0% { background: var(--accent-soft); }
+      70% { background: var(--accent-soft); }
+      100% { background: transparent; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .mark-badge.just-marked::before, .toc-row:has(.mark-badge.just-marked) { animation: none; }
+    }
+
+    /* 折叠箭头：字符不再换字形，改为同一枚箭头旋转 140ms */
+    .doc summary::before {
+      content: "\25B8";
+      display: inline-block;
+      transform-origin: 50% 45%;
+      transition: transform 140ms var(--ease-out-strong);
+    }
+    .doc details[open] summary::before { content: "\25B8"; transform: rotate(90deg); }
+    @media (prefers-reduced-motion: reduce) {
+      .doc summary::before { transition: none; }
+    }
     /* 单侧色条是通用套路（craft floor）。代码块改回完整细边框 + 纸色底；
        「继续阅读」改成淡底 + 完整边框，不再靠左边一根条标记 */
     .doc pre { border-left: 1px solid var(--code-border); }
