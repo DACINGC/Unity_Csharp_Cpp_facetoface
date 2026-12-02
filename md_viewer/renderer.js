@@ -27,6 +27,92 @@
     return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   }
 
+  /* ---------------------------------------------------------------------------
+     轻量语法着色（无依赖）：只分五类——注释 / 字符串 / 数字字面量 / 关键字 / 预处理。
+     目标是「排印」而不是「IDE」：颜色少、对比克制，配色由 CSS 的 .tok-* 决定，
+     这里只负责切词与转义，任何未知内容原样转义输出（不会破坏 HTML）。
+     --------------------------------------------------------------------------- */
+  var HL_WORDS = ("abstract as async await base bool break byte case catch char checked class const " +
+    "continue decimal default delegate do double else enum event explicit extern false finally fixed " +
+    "float for foreach get goto if implicit in init int interface internal is lock long nameof namespace " +
+    "new null object operator out override params private protected public readonly record ref return " +
+    "sbyte sealed set short sizeof stackalloc static string struct switch this throw true try typeof " +
+    "uint ulong unchecked unsafe ushort using var virtual void volatile when where while with yield " +
+    "auto friend inline constexpr noexcept nullptr template typename union unsigned signed delete " +
+    "namespace std vector list map set unique_ptr shared_ptr const override final mutable").split(" ");
+  var HL_SET = Object.create(null);
+  for (var hi = 0; hi < HL_WORDS.length; hi++) HL_SET[HL_WORDS[hi]] = 1;
+
+  function hlSpan(cls, text) {
+    return '<span class="tok-' + cls + '">' + esc(text) + "</span>";
+  }
+
+  function isWordChar(ch) { return /[A-Za-z0-9_]/.test(ch); }
+
+  function highlightCode(src) {
+    src = String(src);
+    var out = "", i = 0, n = src.length;
+    while (i < n) {
+      var c = src.charAt(i);
+      var two = src.substr(i, 2);
+      if (two === "//") {
+        var e1 = src.indexOf("\n", i);
+        if (e1 < 0) e1 = n;
+        out += hlSpan("cm", src.slice(i, e1));
+        i = e1;
+        continue;
+      }
+      if (two === "/*") {
+        var e2 = src.indexOf("*/", i + 2);
+        e2 = e2 < 0 ? n : e2 + 2;
+        out += hlSpan("cm", src.slice(i, e2));
+        i = e2;
+        continue;
+      }
+      if (c === "#" && /\n[ \t]*$/.test("\n" + src.slice(0, i).slice(-80))) {
+        var e3 = src.indexOf("\n", i);
+        if (e3 < 0) e3 = n;
+        out += hlSpan("pp", src.slice(i, e3));
+        i = e3;
+        continue;
+      }
+      if (c === '"' || c === "'" || c === "`") {
+        var j = i + 1;
+        while (j < n) {
+          var ch = src.charAt(j);
+          if (ch === "\\") { j += 2; continue; }
+          if (ch === c) { j++; break; }
+          if (ch === "\n" && c !== "`") break;
+          j++;
+        }
+        out += hlSpan("st", src.slice(i, j));
+        i = j;
+        continue;
+      }
+      if (/[0-9]/.test(c) && !isWordChar(src.charAt(i - 1))) {
+        var k = i + 1;
+        while (k < n && /[0-9a-fA-FxXbBoO._]/.test(src.charAt(k))) k++;
+        out += hlSpan("nu", src.slice(i, k));
+        i = k;
+        continue;
+      }
+      if (/[A-Za-z_]/.test(c)) {
+        var m = i + 1;
+        while (m < n && isWordChar(src.charAt(m))) m++;
+        var w = src.slice(i, m);
+        if (HL_SET[w]) out += hlSpan("kw", w);
+        else if (/^(true|false|null|nullptr|NULL|TRUE|FALSE)$/.test(w)) out += hlSpan("nu", w);
+        else if (src.charAt(m) === "(") out += hlSpan("fn", w);
+        else out += esc(w);
+        i = m;
+        continue;
+      }
+      out += esc(c);
+      i++;
+    }
+    return out;
+  }
+
   function slugify(text) {
     var s = String(text).replace(/[`*_~>]/g, "").trim();
     s = s.replace(/[^\w\u4e00-\u9fff-]+/g, "-").replace(/-{2,}/g, "-").replace(/^-+|-+$/g, "");
@@ -81,7 +167,7 @@
   function linkHref(url) {
     var u = String(url).trim();
     if (u.charAt(0) === "#") {
-      return { href: "#" + escAttr(u), attrs: ' data-anchor-link="' + escAttr(u.slice(1)) + '"' };
+      return { href: escAttr(u), attrs: ' data-anchor-link="' + escAttr(u.slice(1)) + '"' };
     }
     if (/\.(md|txt)(?:#[^)]*)?$/i.test(u)) {
       var parts = u.split("#");
@@ -247,7 +333,7 @@
         while (i < n && !/^```/.test(lines[i].trim())) { buf.push(lines[i]); i++; }
         i++; // 跳过收尾 ```
         out.push("<pre><code" + (lang ? ' class="language-' + esc(lang) + '"' : "") + ">" +
-          esc(buf.join("\n")) + "</code></pre>");
+          highlightCode(buf.join("\n")) + "</code></pre>");
         continue;
       }
 

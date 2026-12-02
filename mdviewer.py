@@ -60,6 +60,37 @@ NUMBER_RE = re.compile(r"^(\d+(?:\.\d+)*)")
 FENCE_RE = re.compile(r"^```(\w*)\s*$")
 
 
+def friendly_error(exc):
+    """把异常翻成用户能看懂的一句话。
+
+    前端会把 error 原样显示在正文区/Toast 里，直接把
+    `FileNotFoundError: [Errno 2] ...` 丢给读者等于没解释。
+    技术细节仍随 JSON 的 detail 字段返回，便于排查。
+    """
+    name = type(exc).__name__
+    mapping = {
+        "FileNotFoundError": "文件不存在，可能已被移动或重命名",
+        "PermissionError": "没有访问权限，或文件正被其他程序占用",
+        "IsADirectoryError": "这个路径是一个文件夹，不是文件",
+        "UnicodeDecodeError": "文件编码无法识别（不是 UTF-8）",
+        "UnicodeError": "文件编码无法识别",
+        "TimeoutError": "操作超时，请重试",
+        "ConnectionError": "与本地服务的连接中断",
+        "OSError": "读写失败，请检查磁盘空间和文件权限",
+        "ValueError": "请求参数不合法",
+    }
+    return mapping.get(name, "服务内部错误，请重试一次")
+
+
+def send_server_error(handler, exc):
+    """统一的 500 响应：中文说明给用户，技术细节给控制台。"""
+    payload = {"error": friendly_error(exc), "detail": f"{type(exc).__name__}: {exc}"}
+    try:
+        handler._send_json(payload, 500)
+    except Exception:
+        pass
+
+
 def read_text_enc(path):
     """读取文件并返回 (内容, 编码)。编码顺序：BOM 嗅探 → UTF-8 → GBK → latin-1。
     newline="" 保持原始换行符（\\r\\n / \\n），保证编辑保存后行尾不变。"""
@@ -544,10 +575,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as exc:  # 任何异常都给前端一个可读的错误，而不是断连
-            try:
-                self._send_json({"error": f"{type(exc).__name__}: {exc}"}, 500)
-            except Exception:
-                pass
+            send_server_error(self, exc)
 
     def _origin_allowed(self):
         """CSRF 防护：只接受本服务自身的页面发起的写请求。
@@ -601,10 +629,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as exc:
-            try:
-                self._send_json({"error": f"{type(exc).__name__}: {exc}"}, 500)
-            except Exception:
-                pass
+            send_server_error(self, exc)
 
     def _read_json_body(self):
         length = int(self.headers.get("Content-Length") or 0)
