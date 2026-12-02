@@ -2081,6 +2081,42 @@
     @media (prefers-reduced-motion: reduce) {
       .doc summary::before { transition: none; }
     }
+
+    /* ============================================================================
+       视图切换分层：面包屑先落位，正文晚 30ms 跟上
+       ----------------------------------------------------------------------------
+       之前的切换是"一整块内容淡入"，面包屑和正文同时出现，读起来像一张图被换掉。
+       分层之后眼睛先看到"我在哪"（面包屑路径），再看到新内容。
+       主题切换时把 crumb 层摘掉，避免和主题涟漪两套过渡叠在一起。
+       ============================================================================ */
+    #crumb { view-transition-name: crumb; }
+    html.theme-revealing #crumb { view-transition-name: none; }
+    @keyframes crumb-in { from { opacity: 0; transform: translateY(2px); } }
+    ::view-transition-old(crumb) { animation: pane-out 90ms linear both; }
+    ::view-transition-new(crumb) { animation: crumb-in 140ms var(--ease-out-strong) both; }
+    ::view-transition-new(pane) { animation: pane-in 200ms var(--ease-out-strong) 30ms both; }
+    @media (prefers-reduced-motion: reduce) {
+      ::view-transition-old(crumb), ::view-transition-new(crumb),
+      ::view-transition-old(pane), ::view-transition-new(pane) { animation: none; }
+    }
+
+    /* ============================================================================
+       搜索结果：高度连续
+       ----------------------------------------------------------------------------
+       之前从"无结果"到"20 条"面板高度是瞬间跳的。现在 0 → auto 过渡 160ms；
+       `interpolate-size: allow-keywords` 已在根上开启，浏览器不支持时直接出现，不坏。
+       ============================================================================ */
+    #search-results {
+      height: 0;
+      overflow: hidden auto;
+      transition: height 160ms var(--ease-out-strong);
+    }
+    #search-results.show { height: auto; }
+    /* display:none → block 时没有"上一帧"可过渡，必须给一个起始值 */
+    @starting-style { #search-results.show { height: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      #search-results { transition: none; }
+    }
     /* 单侧色条是通用套路（craft floor）。代码块改回完整细边框 + 纸色底；
        「继续阅读」改成淡底 + 完整边框，不再靠左边一根条标记 */
     .doc pre { border-left: 1px solid var(--code-border); }
