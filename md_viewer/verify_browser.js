@@ -274,43 +274,170 @@ class CDP {
   await cdp.send("Page.navigate", { url: BASE + "/?path=" + encodeURIComponent(opened.path) });
   await sleep(2000);
 
-  /* 8) 关键帧已注册：aurora-spin / sweep 必须真的存在于 CSSOM（不是被 @supports 整体丢掉） */
-  const kf = await cdp.eval(`(function(){
-    var names = [];
-    try {
-      for (var s = 0; s < document.styleSheets.length; s++) {
-        var rs = document.styleSheets[s].cssRules || [];
-        for (var i = 0; i < rs.length; i++) if (rs[i].type === 7) names.push(rs[i].name);
-      }
-    } catch (e) {}
-    return names;
+  /* 8) 全局搜索：首条结果不被 sticky 表头盖住（评审 F4）。
+   *    表头高 31px；setActive 的 scrollIntoView 曾在面板高度从 0 过渡时把首条顶到表头下面。 */
+  const searchFirst = await cdp.eval(`(async function(){
+    var s = document.getElementById('search');
+    s.focus(); s.value = '装箱'; s.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise(function(r){ setTimeout(r, 900); });
+    var head = document.querySelector('#search-results .sr-head');
+    var first = document.querySelector('#search-results .sr-item');
+    if (!head || !first) return { found: false };
+    var h = head.getBoundingClientRect(), f = first.getBoundingClientRect();
+    var scrollTop = document.getElementById('search-results').scrollTop;
+    s.value = ''; s.dispatchEvent(new Event('input', { bubbles: true }));
+    s.blur();
+    return { found: true, headBottom: Math.round(h.bottom), firstTop: Math.round(f.top), scrollTop: scrollTop };
   })()`);
-  if (kf.indexOf("aurora-spin") >= 0 && kf.indexOf("sweep") >= 0) ok("CSSOM 内 @keyframes 齐备（aurora-spin / sweep）");
-  else fail("缺少本轮关键帧：" + JSON.stringify(kf.filter((n) => /aurora|sweep/.test(n))));
+  if (!searchFirst.found) console.log("  · 搜索无结果，跳过首条遮挡检查");
+  else if (searchFirst.firstTop >= searchFirst.headBottom - 1)
+    ok("搜索首条完整露在表头下方（表头底 " + searchFirst.headBottom + " ≤ 首条顶 " + searchFirst.firstTop + "）");
+  else fail("搜索首条被 sticky 表头盖住：" + JSON.stringify(searchFirst));
 
-  /* 9) 极光描边：搜索框聚焦时 ::before 真的挂上了 aurora-spin 动画。
-   *    再隔一会儿读一次 --aurora：只有 @property 注册成功它才会连续变化（否则永远停在 0deg）。 */
-  const aurora = await cdp.eval(`(async function(){
-    document.getElementById('search').focus();
-    await new Promise(function(r){ requestAnimationFrame(function(){ requestAnimationFrame(r); }); });
-    var running = document.getAnimations().filter(function(a){ return a.animationName === 'aurora-spin'; }).length;
-    // 动画挂在 ::before 上，且 --aurora 是 inherits:false——必须读伪元素自己的计算值
-    var wrap = document.querySelector('.search-wrap');
-    var read = function () { return getComputedStyle(wrap, "::before").getPropertyValue("--aurora").trim(); };
-    var v0 = read();
-    await new Promise(function(r){ setTimeout(r, 500); });
-    var v1 = read();
-    // 再看 search-wrap 本体有没有被污染（inherits:false 时应保持初始 0deg）
-    var host = getComputedStyle(wrap).getPropertyValue("--aurora").trim();
-    document.getElementById('search').blur();
-    return { running: running, v0: v0, v1: v1, host: host };
+  /* 9) 复习会话（评审 F1/F2/F3/F8）：键盘不再被吞、背景 inert、答案用阅读排版、自评可撤销 */
+  await cdp.send("Page.navigate", { url: BASE + "/?view=review" });
+  await sleep(1800);
+  const session = await cdp.eval(`(async function(){
+    var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    var out = {};
+    // 造两条待复习（临时 profile，不影响真实数据）
+    var idx = await (await fetch('/api/index')).json();
+    var mds = idx.files.filter(function (f) { return f.type === 'md' && f.headings && f.headings.length > 3; });
+    mds.sort(function (a, b) { return b.headings.length - a.headings.length; });
+    var md = mds[0];
+    var leaves = window.leafHeadings(md.headings).filter(function (h) { return /\\d+\\.\\d+\\.\\d+/.test(h.number || ""); }).slice(0, 2);
+    if (leaves.length < 2) return Object.assign(out, { skip: true });
+    leaves.forEach(function (h, i) { window.setMark(md.path, h.anchor, i === 0 ? 'review' : 'weak'); });
+    window.showReview();
+    await wait(300);
+    out.triage = (document.querySelector('.review-triage') || {}).textContent || '';
+    out.cta = (document.querySelector('[data-session-start]') || {}).textContent || '';
+    var start = document.querySelector('[data-session-start]');
+    if (!start) return Object.assign(out, { skip: true });
+    start.focus(); start.click();
+    await wait(400);
+    var overlay = document.getElementById('session-overlay');
+    var shell = document.querySelector('.app-shell');
+    out.open = !overlay.classList.contains('hidden');
+    out.inert = !!shell.inert;
+    out.step = document.getElementById('session-step').textContent;
+    out.total = document.getElementById('session-total').textContent;
+    out.focusOnTitle = !!document.activeElement && document.activeElement.id === 'session-title';
+    // Tab 不应被吞
+    var tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    document.activeElement.dispatchEvent(tab);
+    out.tabNotSwallowed = !tab.defaultPrevented;
+    // 焦点在关闭按钮上按 Enter：不应被会话吞掉（浏览器默认行为会激活按钮），也不应揭示答案
+    var closeBtn = document.getElementById('session-close');
+    closeBtn.focus();
+    var enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    closeBtn.dispatchEvent(enter);
+    out.enterNotSwallowed = !enter.defaultPrevented;
+    out.notRevealed = !document.querySelector('#session-answer');
+    closeBtn.click();                       // 模拟浏览器默认行为：激活按钮 → 关闭
+    await wait(250);
+    out.enterOnCloseCloses = overlay.classList.contains('hidden');
+    out.inertAfterClose = !shell.inert;
+    out.focusReturned = !!document.activeElement && document.activeElement.hasAttribute('data-session-start');
+    // 再开一轮：看答案的排版与自评按钮的后果文案
+    start = document.querySelector('[data-session-start]');
+    start.click();
+    await wait(300);
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    await wait(1000);
+    var doc = document.querySelector('#session-answer .doc');
+    out.answerEmpty = !!document.querySelector('#session-answer .session-empty');
+    out.answerDoc = !!doc;
+    out.answerFont = doc ? getComputedStyle(doc.querySelector('p, li') || doc).fontSize : '';
+    out.rateLabels = Array.prototype.map.call(document.querySelectorAll('[data-session-rate]'), function (b) { return b.textContent; }).join(' | ');
+    // 自评一次再撤销：标记回到原值（按 3 = 已掌握，与当前状态不同，撤销才有意义）
+    var cur = window.sessionState && window.sessionState.queue[window.sessionState.idx];
+    var before = cur ? window.getMark(cur.path, cur.anchor) : "";
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '3', bubbles: true, cancelable: true }));
+    await wait(250);
+    out.afterRate = cur ? window.getMark(cur.path, cur.anchor) : "";
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true, cancelable: true }));
+    await wait(250);
+    out.afterUndo = cur ? window.getMark(cur.path, cur.anchor) : "";
+    out.before = before;
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await wait(250);
+    out.closed = overlay.classList.contains('hidden');
+    // 清理：把造出来的标记清掉
+    leaves.forEach(function (h) { window.setMark(md.path, h.anchor, ''); });
+    return out;
   })()`);
-  if (aurora.running > 0) ok("搜索框聚焦触发极光描边（" + aurora.running + " 个动画在跑）");
-  else fail("极光描边未触发：@supports(mask-composite) 未通过或选择器没命中");
-  if (aurora.v0 !== aurora.v1) ok("--aurora 在 ::before 上连续插值（" + aurora.v0 + " → " + aurora.v1 + "，主机留 " + aurora.host + "）");
-  else fail("--aurora 未变化（" + aurora.v0 + "）：@property 注册失败或动画没跑");
+  if (session.skip) console.log("  · 复习页没有可用的开始按钮，跳过会话检查");
+  else {
+    if (session.open && session.inert && session.inertAfterClose) ok("会话打开时背景 inert、关闭后还原（" + session.step + " · " + session.total + "）");
+    else fail("会话背景 inert 异常：" + JSON.stringify(session));
+    if (session.tabNotSwallowed) ok("会话不再吞掉 Tab");
+    else fail("会话仍然吞掉 Tab");
+    if (session.enterNotSwallowed && session.notRevealed && session.enterOnCloseCloses) ok("焦点在「结束本轮」上按 Enter 不被吞、不揭示答案，按钮照常关闭会话");
+    else fail("Enter 在关闭按钮上行为异常：" + JSON.stringify(session));
+    if (session.focusReturned) ok("关闭会话后焦点回到「开始复习」");
+    else fail("关闭会话后焦点未归还");
+    if (session.answerDoc && parseFloat(session.answerFont) >= 16) ok("闪卡答案使用阅读排版（" + session.answerFont + "）");
+    else if (session.answerEmpty) console.log("  · 这一节没有正文，跳过答案排版检查");
+    else fail("闪卡答案未包 .doc：" + JSON.stringify(session));
+    if (/明天/.test(session.rateLabels) && /天后/.test(session.rateLabels)) ok("自评按钮写明下次间隔（" + session.rateLabels + "）");
+    else fail("自评按钮未写明后果：" + session.rateLabels);
+    if (session.afterRate === "done" && session.afterUndo === session.before && session.before !== "done") ok("自评可撤销（" + session.before + " → done → " + session.afterUndo + "）");
+    else fail("撤销未还原标记：" + JSON.stringify(session));
+    if (/逾期/.test(session.triage) && /本轮/.test(session.triage) && /本轮/.test(session.cta)) ok("复习页有分诊行与本轮张数（" + session.triage + "）");
+    else fail("复习页分诊缺失：" + JSON.stringify(session));
+  }
 
-  /* 10) 正文滚动揭示：下方块初始隐藏，滚动后回落为可见（一次性，不回收） */
+  /* 10) 主题：未手动选择时跟随系统，并持续监听系统变化（评审 F7） */
+  await cdp.eval("try { localStorage.removeItem('mdviewer:theme'); } catch (e) {}");
+  await cdp.send("Emulation.setEmulatedMedia", { media: "screen", features: [{ name: "prefers-color-scheme", value: "light" }] });
+  await cdp.send("Page.navigate", { url: BASE + "/" });
+  await sleep(1800);
+  const themeFollow = await cdp.eval(`(function(){
+    var stored = null; try { stored = localStorage.getItem('mdviewer:theme'); } catch (e) {}
+    return { first: document.documentElement.getAttribute('data-theme'), stored: stored };
+  })()`);
+  await cdp.send("Emulation.setEmulatedMedia", { media: "screen", features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await sleep(400);
+  const themeAfter = await cdp.eval("document.documentElement.getAttribute('data-theme')");
+  await cdp.send("Emulation.setEmulatedMedia", { media: "screen", features: [] });
+  if (themeFollow.first === "light" && themeFollow.stored === null && themeAfter === "dark")
+    ok("未手动选择主题时跟随系统：浅色加载 → 系统转深色后自动跟随（且不落盘）");
+  else fail("主题未跟随系统：" + JSON.stringify({ first: themeFollow.first, stored: themeFollow.stored, after: themeAfter }));
+
+  /* 11) 首页两块并排面板的标题必须对齐（评审 F5：曾经第二块多吃 26px 纵向间距） */
+  const panelTops = await cdp.eval(`(function(){
+    var hs = Array.prototype.map.call(document.querySelectorAll('.home-grid > .workbench-panel h2'), function (h) { return Math.round(h.getBoundingClientRect().top); });
+    return hs;
+  })()`);
+  if (panelTops.length === 2 && panelTops[0] === panelTops[1]) ok("首页两块面板标题对齐（y=" + panelTops[0] + "）");
+  else fail("首页两块面板标题错位：" + JSON.stringify(panelTops));
+
+  /* 12) skip link：必须是 body 的第一个可聚焦元素 */
+  const skip = await cdp.eval(`(function(){
+    var a = document.querySelector('.skip-link');
+    return a ? { href: a.getAttribute('href'), first: document.body.firstElementChild === a } : null;
+  })()`);
+  if (skip && skip.first && skip.href === "#main") ok("skip link 位于 body 首位（跳到正文）");
+  else fail("skip link 缺失或位置不对：" + JSON.stringify(skip));
+
+  /* 12b) Alt+1/2/3 切工作台（视图切换走 View Transitions，要等一帧） */
+  const altSwitch = await cdp.eval(`(async function(){
+    var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    var fire = function (key) { window.dispatchEvent(new KeyboardEvent('keydown', { key: key, altKey: true, bubbles: true, cancelable: true })); };
+    fire('3'); await wait(200);
+    var review = !document.getElementById('review-page').classList.contains('hidden');
+    fire('1'); await wait(200);
+    var home = !document.getElementById('home-page').classList.contains('hidden');
+    return { review: review, home: home };
+  })()`);
+  if (altSwitch.review && altSwitch.home) ok("Alt+3 / Alt+1 切换复习 / 首页");
+  else fail("工作台快捷键未生效：" + JSON.stringify(altSwitch));
+
+  /* 13) 正文滚动揭示：下方块初始隐藏，滚动后回落为可见（一次性，不回收） */
+  // 上面的会话 / 主题检查把页面留在了首页与复习页，这里回到长文档再测
+  await cdp.send("Page.navigate", { url: BASE + "/?path=" + encodeURIComponent(opened.path) });
+  await sleep(2000);
   const reveal = await cdp.eval(`(async function(){
     var main = document.getElementById('main');
     var armed = !!document.querySelector('#content.sr-armed');
@@ -337,7 +464,7 @@ class CDP {
     ok("滚动揭示生效：" + reveal.total + " 个块中，滚动前隐藏 " + reveal.before + " → 滚动后隐藏 " + reveal.after);
   } else fail("滚动揭示未生效：" + JSON.stringify(reveal));
 
-  /* 11) 顶栏聚拢：离开顶部时 body.scrolled 挂上，回到顶部收回 */
+  /* 14) 顶栏聚拢：离开顶部时 body.scrolled 挂上，回到顶部收回 */
   const lift = await cdp.eval(`(async function(){
     var main = document.getElementById('main');
     main.scrollTop = 500;
@@ -350,7 +477,7 @@ class CDP {
   if (lift.up && !lift.down) ok("顶栏随滚动聚拢，回到顶部收回");
   else fail("顶栏聚拢状态异常：" + JSON.stringify(lift));
 
-  /* 12) 主题涟漪揭示：真的生成了 ::view-transition-new(root) 动画，且类名用完即清 */
+  /* 15) 主题涟漪揭示：真的生成了 ::view-transition-new(root) 动画，且类名用完即清 */
   const ripple = await cdp.eval(`(async function(){
     var root = document.documentElement;
     if (typeof document.startViewTransition !== 'function') return { support: false };
@@ -382,7 +509,7 @@ class CDP {
     ok("主题涟漪揭示：生成 ::view-transition-new(root) 动画、主题切换成功、类名已回收");
   } else fail("主题涟漪揭示异常：" + JSON.stringify(ripple));
 
-  /* 13) 三层降级：系统开启「减少动态效果」时不隐藏正文，且主题退回同步切换 */
+  /* 16) 三层降级：系统开启「减少动态效果」时不隐藏正文，且主题退回同步切换 */
   await cdp.send("Emulation.setEmulatedMedia", { media: "screen", features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await cdp.send("Page.navigate", { url: BASE + "/?path=" + encodeURIComponent(opened.path) });
   await sleep(2000);
@@ -405,32 +532,15 @@ class CDP {
   if (reduced.syncTheme) ok("减少动态效果下主题同步切换（不再等 View Transition）");
   else fail("减少动态效果下主题未同步切换");
 
-  /* 14) 悬停触发的两项：CTA 光扫 + 工具轨图标微动。
-   *     :hover 态没法用 JS 伪造，必须用 CDP 真实派发鼠标移动才测得到。 */
+  /* 17) 悬停触发的微动：「更多」按钮图标上移 1px。
+   *     （CTA 光扫 / 极光描边已在 EDITION 层删除，旧的对应断言一并移除。） */
   await cdp.send("Page.navigate", { url: BASE + "/" });
   await sleep(2200);
   const box = await cdp.eval(`(function(){
-    var cta = document.querySelector('.workbench-action.primary');
     var rail = document.getElementById('mobile-more-btn');
     var boxOf = function (el) { if (!el) return null; var r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; };
-    return { cta: boxOf(cta), rail: boxOf(rail) };
+    return { rail: boxOf(rail) };
   })()`);
-  const hovered = await cdp.eval(`(async function(){
-    var cta = document.querySelector('.workbench-action.primary');
-    return { hasCta: !!cta, text: cta ? cta.textContent : null };
-  })()`);
-  if (box.cta && hovered.hasCta) {
-    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.cta.x, y: box.cta.y, button: "none" });
-    const sweep = await cdp.eval(`(async function(){
-      await new Promise(function(r){ setTimeout(r, 120); });
-      var s = document.getAnimations().filter(function(a){ return a.animationName === 'sweep'; });
-      var a = document.getAnimations().filter(function(a){ return a.animationName === 'aurora-spin'; });
-      return { sweep: s.length, aurora: a.length, ctaHovered: !!document.querySelector('.workbench-action.primary:hover') };
-    })()`);
-    if (sweep.ctaHovered && sweep.sweep > 0 && sweep.aurora > 0) {
-      ok("悬停 CTA「" + hovered.text + "」触发光扫 + 极光描边（sweep " + sweep.sweep + " · aurora " + sweep.aurora + "）");
-    } else fail("悬停 CTA 未触发动效：" + JSON.stringify(sweep));
-  } else console.log("  · 首页没有主行动按钮，跳过 CTA 悬停检查");
 
   if (box.rail) {
     await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.rail.x, y: box.rail.y, button: "none" });
@@ -445,7 +555,7 @@ class CDP {
     else fail("「更多」按钮悬停无微动：" + JSON.stringify(icon));
   }
 
-  /* 15) 文件列表行尾的复习进度环：数量合理、data-pct 与内联 --pct 一致、conic + 遮罩真的生效 */
+  /* 18) 文件列表行尾的复习进度环：数量合理、data-pct 与内联 --pct 一致、conic + 遮罩真的生效 */
   const rings = await cdp.eval(`(function(){
     var list = document.getElementById('file-list');
     if (!list) return { skip: true };

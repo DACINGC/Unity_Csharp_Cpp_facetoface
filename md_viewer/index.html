@@ -201,7 +201,9 @@
   .ps-btn:focus-visible, .eb-btn:focus-visible, .svc-btn:focus-visible, .boot-btn:focus-visible,
   .crumb-home:focus-visible, .filter-bar button:focus-visible, .app-nav button:focus-visible,
   .search-clear:focus-visible, .panel-link:focus-visible, .update-chip:focus-visible,
-  .side-switch-btn:focus-visible {
+  .side-switch-btn:focus-visible, .review-filter-btn:focus-visible, .session-btn:focus-visible,
+  .session-close:focus-visible, .session-link:focus-visible, .doc summary:focus-visible,
+  .stats-heat-panel > summary:focus-visible {
     outline: 0; box-shadow: var(--focus-ring);
   }
   .rail-btn:active, .top-action:active, .nav-btn:active, .workbench-action:active,
@@ -2198,10 +2200,94 @@
       border: 1px solid var(--accent-line-soft); background: var(--accent-soft);
       padding: 12px 16px;
     }
+
+    /* ============================================================================
+       POLISH PASS（2026-12-04 评审后）：字号标尺、颜色层级、焦点可见、会话与复习页
+       ----------------------------------------------------------------------------
+       标尺：11 说明 / 12 元信息 / 13 列表标题 / 16.5 阅读；展示 18 / 22 / 26 / 31 / 34。
+       颜色层级：正文 --text，次要 --muted，只有"附带说明"才用 --muted-2。
+       ============================================================================ */
+    /* 暗色 --muted-2 抬到 4.5:1：侧栏进度 4.27 → 5.14，搜索激活行 3.78 → 4.56 */
+    :root { --muted-2: #9a948a; }
+    .home-summary-note, .workbench-panel-note, .stats-panel-note, .workbench-list-meta,
+    .home-resume-note, .stats-ring-label, .tab-heading-note, .filter-count,
+    .file-item .fi-meta, .progress-stats .ps-coverage, .progress-stats .ps-item,
+    .sr-item .sr-meta, .sr-snippet { font-size: 12px; color: var(--muted); }
+    .topbar-sub, .mmm-label, .help-group, .sr-head, .code-lang, .code-copy, .search-kbd,
+    .nav-badge, .node-prog, .sr-head kbd, .sr-head-keys kbd { font-size: 11px; }
+    /* 标签与说明统一用次要色；只有"附带说明"（顶栏副标题、快捷键提示、菜单分组）才用 --muted-2 */
+    .home-summary-label, .panel-link, .stats-category-total, .stats-category-foot,
+    .stats-heat-summary span, .stats-heat-legend { color: var(--muted); }
+    .stats-category-name { font-size: 12px; }
+    .stats-heat-summary span, .stats-heat-legend { font-size: 11px; }
+    .file-icon { width: 22px; height: 22px; flex-basis: 22px; font-size: 11px; }
+    .workbench-list-title { font-size: 13px; }
+    /* 主行动是全页最重要的按钮，字号不能比它下面的列表标题还小 */
+    .workbench-action.primary { min-height: 34px; padding: 0 14px; font-size: 13px; }
+    /* 逾期：7 天内用次要色（不必报警），超过 7 天才用错误色 */
+    .workbench-list-meta .meta-overdue { color: var(--muted); font-weight: 600; }
+    .workbench-list-meta .meta-overdue.late { color: var(--error); }
+    .review-triage { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
+    .review-triage b { color: var(--text-strong); font-weight: 600; font-variant-numeric: tabular-nums; }
+    /* 菜单里的焦点：底色差只有 1.07:1，等于不可见 → 补一圈 1px 强调色描边 */
+    .mobile-more-menu .mmm-item:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+    #mark-menu button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+    /* 搜索结果：表头是 sticky 的，滚动定位必须给表头留出高度，否则首条被盖住 */
+    .sr-item { scroll-margin-top: 34px; }
+    /* 两列网格里的第二块不是"堆叠"，不能吃纵向间距（否则两块错位 26px） */
+    .home-grid > .workbench-panel + .workbench-panel { margin-top: 0; }
+    .crumb-home { min-height: 24px; padding: 4px 6px; margin-left: -6px; }
+    .panel-link { display: inline-flex; align-items: center; min-height: 24px; }
+    /* 面板头统一 24px：有链接与无链接的两块并排时，标题基线才会落在同一条线上 */
+    .panel-head { min-height: 24px; }
+    .svc-btn.danger { color: var(--error); }
+    /* 跳到正文：平时移出画面，聚焦时落在左上角 */
+    .skip-link {
+      position: fixed; left: 12px; top: 8px; z-index: 200; padding: 6px 10px;
+      border: 1px solid var(--accent); background: var(--panel-raised); color: var(--text-strong);
+      font-size: 12.5px; text-decoration: none;
+      transform: translateY(-200%); transition: transform var(--motion-state) var(--ease-out-strong);
+    }
+    .skip-link:focus { transform: none; outline: 0; box-shadow: var(--focus-ring); }
+    #main:focus, #main:focus-visible { outline: none; }
+    /* 会话：遮罩加深到背景不可读（原来 50% 时背后 120 行红字仍可读）；
+       头部加一条发丝进度线与总量；自评按钮下方给"撤销 / 跳过" */
+    .session-overlay { background: rgba(14, 13, 18, .9); }
+    @supports (background: color-mix(in srgb, red, blue)) {
+      .session-overlay { background: color-mix(in srgb, var(--bg) 94%, transparent); }
+    }
+    .session-head { position: relative; }
+    .session-head-left { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+    .session-total { color: var(--muted-2); font-size: 11.5px; }
+    .session-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; }
+    .session-progress-fill {
+      display: block; height: 100%; background: var(--accent);
+      transform: scaleX(0); transform-origin: left center;
+      transition: transform var(--motion-state) var(--ease-out-strong);
+    }
+    .session-sub-actions { display: flex; gap: 18px; margin-top: 12px; }
+    .session-link {
+      display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0;
+      border: 0; background: none; color: var(--muted); font-size: 12px; cursor: pointer;
+    }
+    .session-link:hover { color: var(--text-strong); }
+    .session-link kbd {
+      min-width: 0; padding: 0 4px; border: 0; background: none;
+      color: var(--muted-2); font-family: var(--font-mono); font-size: 11px;
+    }
+    .session-title { font-weight: 600; }
+    .session-done-title { font-weight: 600; }
+    .session-title:focus, .session-answer:focus { outline: none; }
+    .session-title:focus-visible { text-decoration: underline; text-decoration-color: var(--accent-line); text-underline-offset: 6px; }
+    @media (prefers-reduced-motion: reduce) {
+      .session-progress-fill { transition: none; }
+      .skip-link { transition: none; }
+    }
   }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#main">跳到正文</a>
 <div class="app-shell">
   <div class="layout">
     <aside id="sidebar">
@@ -2246,10 +2332,10 @@
     <div class="main-shell">
       <header id="topbar">
         <button id="toggle-sidebar" class="rail-btn" title="收起侧栏" aria-label="收起侧栏" aria-expanded="true" aria-controls="sidebar">
-          <span class="rail-icon"><span class="ico-open" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg></span><span class="ico-closed" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></span></span>
+          <span class="rail-icon"><span class="ico-open" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg></span><span class="ico-closed" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></span></span>
         </button>
         <div class="topbar-title">
-          <span class="topbar-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span>
+          <span class="topbar-icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span>
           <div><div class="topbar-name">本地知识空间</div><div class="topbar-sub">阅读 · 复习 · 概览</div></div>
         </div>
         <nav id="app-nav" class="app-nav" aria-label="工作台导航">
@@ -2259,15 +2345,15 @@
           <span id="nav-indicator" class="nav-indicator" aria-hidden="true"></span>
         </nav>
         <div class="search-wrap">
-          <span class="search-symbol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
-          <input id="search" type="text" placeholder="搜索知识点、章节编号或文件名" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results">
+          <span class="search-symbol"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+          <input id="search" type="text" name="q" placeholder="搜索知识点、章节编号或文件名…" aria-label="搜索知识点、章节编号或文件名" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results">
           <button type="button" id="search-clear" class="search-clear hidden" title="清空搜索" aria-label="清空搜索">✕</button>
           <span class="search-kbd">Ctrl+K</span>
           <div id="search-results" class="stagger" role="listbox" aria-label="搜索结果"></div>
         </div>
         <div class="header-right">
           <div class="service-wrap">
-            <button id="service-btn" class="top-action icon-only" title="服务控制（状态 / 重启 / 关闭）" aria-label="服务控制"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.72 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg></button>
+            <button id="service-btn" class="top-action icon-only" title="服务控制（状态 / 重启 / 关闭）" aria-label="服务控制"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.72 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg></button>
             <div id="svc-drop" class="svc-drop hidden">
               <div class="svc-head">
                 <span class="svc-dot" id="svc-dot"></span>
@@ -2276,8 +2362,8 @@
               </div>
               <div class="svc-rows" id="svc-rows"></div>
               <div class="svc-actions">
-                <button id="svc-restart" class="svc-btn" title="重启本地笔记服务"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg><span>重启服务</span></button>
-                <button id="svc-shutdown" class="svc-btn danger" title="关闭本地笔记服务"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.72 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg><span>关闭服务</span></button>
+                <button id="svc-restart" class="svc-btn" title="重启本地笔记服务"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg><span>重启服务</span></button>
+                <button id="svc-shutdown" class="svc-btn danger" title="关闭本地笔记服务"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.72 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg><span>关闭服务</span></button>
               </div>
               <div id="svc-confirm" class="svc-confirm hidden">
                 <div class="svc-confirm-text" id="svc-confirm-text">确认操作？</div>
@@ -2288,11 +2374,11 @@
               </div>
             </div>
           </div>
-          <button id="share-btn" class="top-action" title="复制当前页面定位链接"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg><span>复制链接</span></button>
-          <button id="edit-btn" class="top-action icon-only" title="编辑当前文档（Ctrl+E）" aria-label="编辑当前文档"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
-          <button id="reveal-btn" class="top-action icon-only" title="在文件管理器中定位" aria-label="在文件管理器中定位"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></button>
+          <button id="share-btn" class="top-action" title="复制当前页面定位链接"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg><span>复制链接</span></button>
+          <button id="edit-btn" class="top-action icon-only" title="编辑当前文档（Ctrl+E）" aria-label="编辑当前文档"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+          <button id="reveal-btn" class="top-action icon-only" title="在文件管理器中定位" aria-label="在文件管理器中定位"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></button>
           <div class="mobile-more">
-            <button id="mobile-more-btn" class="top-action" title="更多操作" aria-label="更多操作" aria-expanded="false" aria-controls="mobile-more-menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg><span>更多</span></button>
+            <button id="mobile-more-btn" class="top-action" title="更多操作" aria-label="更多操作" aria-expanded="false" aria-controls="mobile-more-menu"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg><span>更多</span></button>
             <div id="mobile-more-menu" class="mobile-more-menu hidden" role="group" aria-label="更多操作">
               <div class="mmm-group"><div class="mmm-label">页面</div>
                 <button type="button" class="mmm-item" data-mobile-action="home"><span>首页</span></button>
@@ -2320,7 +2406,7 @@
         </div>
       </header>
 
-      <main id="main">
+      <main id="main" tabindex="-1">
         <div id="read-progress" aria-hidden="true"><div id="read-progress-fill"></div></div>
         <div id="crumb">
           <div class="crumb-left"><button type="button" class="crumb-home" id="crumb-home" title="打开知识索引">知识索引</button><span class="crumb-chevron">/</span><span id="crumb-path"></span><span id="crumb-file"></span></div>
@@ -2364,7 +2450,7 @@
         <tr><td><kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>Alt</kbd>+<kbd>→</kbd></td><td>打开上一篇 / 下一篇（按当前筛选范围）</td></tr>
         <tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td>跳到当前文档的上一节 / 下一节</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>依次关闭：掌握度菜单 → 更多操作 → 服务面板 → 搜索结果 → 查找栏 → 本弹层</td></tr>
-        <tr><td>顶部中间「首页 / 笔记 / 复习」</td><td>在独立工作台页面间切换；复习页汇总薄弱与待复习项</td></tr>
+        <tr><td>顶部中间「首页 / 笔记 / 复习」</td><td>在独立工作台页面间切换；复习页汇总薄弱与待复习项。也可用 <kbd>Alt</kbd>+<kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></td></tr>
         <tr><td>点击 §编号</td><td>跨文件跳转到对应知识点</td></tr>
         <tr><td>浏览器 前进/后退</td><td>在打开过的文档与小节之间导航</td></tr>
       </table>
@@ -2383,7 +2469,7 @@
         <tr><td><kbd>M</kbd></td><td>打开当前小节的掌握度菜单</td></tr>
         <tr><td>▸ 下个未标记</td><td>按标题顺序跳到当前文档第一个未标记的小标题（跳过仅作折叠分组的大标题）</td></tr>
         <tr><td>「复习」页</td><td>汇总全部薄弱与待复习项，可点击直达原文</td></tr>
-        <tr><td>开始复习</td><td>卡片流：空格看答案，<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> 自评「不会 / 模糊 / 会」（同时改写掌握度与下次间隔），<kbd>R</kbd> 再来一轮，<kbd>Esc</kbd> 退出</td></tr>
+        <tr><td>开始复习</td><td>卡片流（一轮最多 20 张）：空格看答案，<kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> 自评「薄弱 / 待复习 / 已掌握」（按钮上写着下次间隔），<kbd>4</kbd> 跳过，<kbd>Z</kbd> 撤销上一张，<kbd>R</kbd> 下一批，<kbd>Esc</kbd> 退出</td></tr>
       </table>
       <h3 class="help-group">工具</h3>
       <table class="help-table">
@@ -2402,14 +2488,15 @@
 <div id="session-overlay" class="session-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="session-title">
   <div class="session-card">
     <div class="session-head">
-      <span class="session-step" id="session-step" aria-live="polite"></span>
+      <div class="session-head-left"><span class="session-step" id="session-step" aria-live="polite"></span><span class="session-total" id="session-total"></span></div>
       <button type="button" class="session-close" id="session-close" aria-label="结束本轮复习（Esc）">✕</button>
+      <span class="session-progress" aria-hidden="true"><span class="session-progress-fill" id="session-progress-fill"></span></span>
     </div>
     <div class="session-body" id="session-body"></div>
   </div>
 </div>
 
-<button id="toggle-sidebar-mobile" type="button" title="收起侧栏" aria-label="收起侧栏" aria-expanded="true" aria-controls="sidebar">  <span class="ico-open" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg></span><span class="ico-closed" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></span>
+<button id="toggle-sidebar-mobile" type="button" title="收起侧栏" aria-label="收起侧栏" aria-expanded="true" aria-controls="sidebar">  <span class="ico-open" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg></span><span class="ico-closed" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></span>
 </button>
 
 <div id="toast" role="status" aria-live="polite"></div>
@@ -2607,16 +2694,16 @@ function renderFiles() {
       var meta = f.type === "md" ? (leaf + " 个知识点") : "纯文本笔记";
       // 行尾复习进度环：只给有知识点的 md；具体 --pct / title 由 refreshFileRings 统一回填
       var ring = (f.type === "md" && leaf > 0)
-        ? '<span class="file-ring" data-path="' + Renderer.escAttr(f.path) + '" style="--pct:0" aria-hidden="true"></span>'
+        ? '<span class="file-ring" data-path="' + Renderer.escAttr(f.path) + '" style="--pct:0" role="img" aria-label="已掌握 0 / ' + leaf + '"></span>'
         : "";
       return '<button type="button" class="file-item" data-path="' + Renderer.escAttr(f.path) + '" title="' + Renderer.escAttr(f.path) + '">' +
-        '<span class="file-icon ' + (f.type === "md" ? "file-icon-md" : "file-icon-txt") + '">' + (f.type === "md" ? "M" : "T") + "</span>" +
+        '<span class="file-icon ' + (f.type === "md" ? "file-icon-md" : "file-icon-txt") + '" aria-hidden="true">' + (f.type === "md" ? "M" : "T") + "</span>" +
         '<span class="file-copy"><span class="fi-title">' + Renderer.esc(title) + "</span>" +
         '<span class="fi-meta">' + Renderer.esc(meta) + '</span></span>' + ring + '</button>';
     }).join("");
     return '<div class="file-group' + (collapsed ? " collapsed" : "") + '">' +
       '<div class="file-group-label" data-key="' + Renderer.escAttr(group.name) + '" role="button" tabindex="0" aria-expanded="' + (collapsed ? "false" : "true") + '">' +
-        '<span class="fg-left"><span class="fg-chev" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>' +
+        '<span class="fg-left"><span class="fg-chev" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>' +
         '<span class="fg-name">' + Renderer.esc(group.name) + '</span></span>' +
         '<span>' + group.items.length + '</span></div>' + rows + '</div>';
   }).join("");
@@ -2653,6 +2740,8 @@ function refreshFileRings(animate) {
         el.setAttribute("title", p.total
           ? "掌握 " + p.done + "/" + p.total + " · 覆盖 " + Math.round(p.marked / p.total * 100) + "%（待复习 " + p.review + " · 薄弱 " + p.weak + "）"
           : "暂无可标记的知识点");
+        // 进度环原本对读屏不可见（aria-hidden）：侧栏用 22 个环表达"这篇学到哪"，AT 用户只拿到知识点总数
+        el.setAttribute("aria-label", p.total ? "已掌握 " + p.done + " / " + p.total : "暂无可标记的知识点");
       }
       if (el.style) el.style.setProperty("--pct", String(pct));
     }
@@ -2938,11 +3027,14 @@ var reviewFilter = (function () {
   } catch (e) {}
   return "all";
 })();
-function setMark(path, anchor, next) {
+function setMark(path, anchor, next, opts) {
   if (MARK_STATES.indexOf(next) < 0) next = "";
   if (next) marks[markKey(path, anchor)] = next; else delete marks[markKey(path, anchor)];
   try { localStorage.setItem("mdviewer:marks", JSON.stringify(marks)); } catch (e) {}
   if (next) recordReviewEvent(path, anchor, next);
+  // 复习会话期间（opts.defer）：数据立刻落盘，但界面刷新推迟到 closeSession，
+  // 否则每张卡都要重建遮罩后面那 120 行清单与首页。
+  if (opts && opts.defer) return;
   refreshTocMarks();
   refreshNodeProgress();
   pulseMarkBadge(path, anchor);
@@ -3187,7 +3279,7 @@ function tocHtml(node) {
   var collapsed = hasKids && !!tocCollapsed[key];
   var html = '<div class="toc-item l' + node.level + (collapsed ? " collapsed" : "") + '"><div class="toc-row">';
   if (hasKids) {
-    html += '<button type="button" class="toc-chev" data-key="' + Renderer.escAttr(key) + '" aria-label="折叠/展开" aria-expanded="' + (collapsed ? "false" : "true") + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>';
+    html += '<button type="button" class="toc-chev" data-key="' + Renderer.escAttr(key) + '" aria-label="折叠/展开" aria-expanded="' + (collapsed ? "false" : "true") + '"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>';
   }
   html += '<button type="button" class="toc-link" data-anchor="' + Renderer.escAttr(node.anchor) + '" data-has-kids="' + (hasKids ? "true" : "false") + '" title="' + Renderer.escAttr((node.number ? node.number + " " : "") + node.text) + '">';
   if (node.number) html += '<span class="toc-num">' + Renderer.esc(node.number) + "</span>";
@@ -3195,7 +3287,7 @@ function tocHtml(node) {
   if (!hasKids) html += tocDotHtml(path, node.anchor);
   if (hasKids) {
     // 大标题：标题点击折叠/展开；「跳转」按钮（悬停出现）把阅读区定位到该小节。
-    html += '<button type="button" class="toc-goto" data-anchor="' + Renderer.escAttr(node.anchor) + '" title="跳转到该小节" aria-label="跳转到该小节"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>';
+    html += '<button type="button" class="toc-goto" data-anchor="' + Renderer.escAttr(node.anchor) + '" title="跳转到该小节" aria-label="跳转到该小节"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>';
     html += nodeProgHtml(path, node);
   }
   html += "</div>";
@@ -3301,6 +3393,9 @@ function updateCrumb(data) {
   var dir = data.path.indexOf("/") >= 0 ? data.path.slice(0, data.path.lastIndexOf("/") + 1) : "";
   $("crumb-path").textContent = dir;
   $("crumb-file").textContent = data.name;
+  // 窄窗口下这两段会被省略号截断：完整路径放进 title，悬停可见（面包屑原本没有任何提示）
+  if ($("crumb-path").setAttribute) $("crumb-path").setAttribute("title", dir);
+  if ($("crumb-file").setAttribute) $("crumb-file").setAttribute("title", data.name);
 }
 function showError(msg) { contentEl.className = "doc error"; if (contentEl.setAttribute) contentEl.setAttribute("aria-busy", "false"); contentEl.innerHTML = "<p>加载失败：" + Renderer.esc(msg) + "</p>"; }
 function doubleRaf(fn) { requestAnimationFrame(function () { requestAnimationFrame(fn); }); }
@@ -3716,7 +3811,7 @@ function updateFileProgress() {
   // 只保留比率与总量：待复习/薄弱数量放进 tooltip，避免与侧栏「总进度」重复堆数字
   el.innerHTML =
     '<span class="fp-bar"><span class="fp-fill" style="transform:scaleX(' + (masteryPct / 100) + ')"></span></span>' +
-    '<span class="fp-pct">掌握 ' + p.done + '/' + p.total + ' · ' + masteryPct + '%</span>' +
+    '<span class="fp-pct">本篇 掌握 ' + p.done + '/' + p.total + ' · ' + masteryPct + '%</span>' +
     '<span class="fp-coverage">覆盖 ' + coveragePct + '%</span>';
   el.title = "当前文档学习进度：掌握 " + p.done + "/" + p.total + "（覆盖 " + p.marked + "/" + p.total + "，" + coveragePct + "%；待复习 " + p.review +
     " · 薄弱 " + p.weak + "）";
@@ -4314,7 +4409,7 @@ function renderHomePage() {
     overviewSection = '<section class="stats-panel stats-empty">当前笔记中还没有可统计的末级标题。</section>';
   }
   el.innerHTML =
-    '<div class="workbench-hero"><div><p class="workbench-kicker">学习概览</p><h1 id="home-title" class="workbench-title">学习工作台</h1><p class="workbench-sub">进度总览、继续阅读、待复习与最近打开集中在一屏内。</p></div></div>' +
+    '<div class="workbench-hero"><div><h1 id="home-title" class="workbench-title">学习工作台</h1><p class="workbench-sub">进度总览、继续阅读、待复习与最近打开集中在一屏内。</p></div></div>' +
     '<section class="home-resume"><div><div class="home-resume-label">继续阅读</div><div class="home-resume-title">' + resumeName + '</div><div class="home-resume-note">' + resumeMeta + '</div></div><button type="button" class="workbench-action primary" data-home-action="resume"' + (resume ? ' data-path="' + escAttr(resume.path) + '"' : ' disabled aria-disabled="true" title="打开任意笔记后，这里会记住上次位置"') + '>' + (resume ? '继续学习 →' : '打开任意笔记后开始') + '</button></section>' +
     overviewSection +
     '<div class="home-grid"><section class="workbench-panel spot"><div class="panel-head"><h2>待复习</h2>' + pendingLink + '</div><p class="workbench-panel-note">优先处理薄弱项与待复习项，点击即可回到原文。</p><div class="workbench-list stagger">' + pendingHtml + '</div></section>' +
@@ -4346,34 +4441,64 @@ function renderReviewPage() {
     : reviewFilter === "review"
       ? items.filter(function (item) { return item.state !== "weak"; })
       : items;
+  // 每条只算一次到期信息：triage 与行内标注共用（reviewDueInfo 要扫事件序列）
+  var infos = {};
+  var overdueCount = 0, maxOverdue = 0;
+  items.forEach(function (item) {
+    var key = markKey(item.path, item.anchor);
+    var info = reviewDueInfo(key, item.state);
+    infos[key] = info;
+    var od = info.dueTs ? dayDiffFromToday(info.dueTs) : 0;
+    if (od > 0) { overdueCount++; if (od > maxOverdue) maxOverdue = od; }
+  });
+  var batch = Math.min(SESSION_BATCH, items.length);
   var rows = shown.map(function (item) {
-    var info = reviewDueInfo(markKey(item.path, item.anchor), item.state);
+    var key = markKey(item.path, item.anchor);
+    var info = infos[key] || reviewDueInfo(key, item.state);
     var meta = [esc(item.file)];
     if (info.lastTs) meta.push("上次 " + relPastText(info.lastTs));
     if (info.dueTs) {
-      var overdue = dayDiffFromToday(info.dueTs) > 0;
-      meta.push(overdue ? '<b class="meta-overdue">' + dueText(info.dueTs) + '</b>' : dueText(info.dueTs));
+      // 逾期 7 天内用次要色（不必报警），超过 7 天才用错误色——117/120 全红等于没有区分度
+      var overdueDays = dayDiffFromToday(info.dueTs);
+      meta.push(overdueDays > 0
+        ? '<b class="meta-overdue' + (overdueDays > 7 ? ' late' : '') + '">' + dueText(info.dueTs) + '</b>'
+        : dueText(info.dueTs));
     }
     if (info.rounds) meta.push("第 " + info.rounds + " 轮");
     meta.push(item.state === "weak" ? "薄弱" : "待复习");
     return '<button type="button" class="workbench-list-item" data-review-path="' + escAttr(item.path) + '" data-review-anchor="' + escAttr(item.anchor) + '"><span class="workbench-list-dot ' + item.state + '"></span><span class="workbench-list-copy"><span class="workbench-list-title">' + esc(item.text) + '</span><span class="workbench-list-meta">' + meta.join(" · ") + '</span></span></button>';
   }).join("");
-  var listHtml = shown.length
-    ? '<div class="workbench-list stagger">' + rows + '</div>'
-    : '<div class="empty-state">' +
-        '<div class="es-glyph" aria-hidden="true">◔</div>' +
-        '<div class="es-title">暂无待复习项目</div>' +
-        '<div class="es-hint">在笔记左侧目录里点击标题行尾圆点，或按 M 打开标记菜单<br>标记过的知识点会自动汇总到这里，处理完即可从清单移除</div>' +
-        '<button type="button" class="workbench-action primary es-action" data-review-go="notes">去笔记里标记 →</button>' +
+  var listHtml;
+  if (shown.length) {
+    listHtml = '<div class="workbench-list stagger">' + rows + '</div>';
+  } else if (items.length) {
+    // 筛选后为空 ≠ 没有待复习：要说清"当前筛选 0 项、其它还有多少"，并给回去的入口
+    listHtml = '<div class="empty-state">' +
+      '<div class="es-glyph" aria-hidden="true">◔</div>' +
+      '<div class="es-title">当前筛选下没有项目</div>' +
+      '<div class="es-hint">' + (reviewFilter === "weak" ? "薄弱 0 项" : "待复习 0 项") + ' · 其它 ' + (items.length - shown.length) + ' 项还在清单里</div>' +
+      '<button type="button" class="workbench-action es-action" data-review-filter="all">看全部 ' + items.length + ' 项 →</button>' +
       '</div>';
-  el.innerHTML = '<div class="workbench-hero"><div><p class="workbench-kicker">复习</p><h1 id="review-page-title" class="workbench-title">待复习清单</h1><p class="workbench-sub">薄弱优先、逾期越久越靠前；每条标注上次复习与建议下次时间。点击条目回到原文，重新标记后自动从清单移除。随机抽题在右上角「更多」菜单（快捷键 R）。</p></div>' +
-    '<button type="button" class="workbench-action primary" data-session-start="1">开始复习 · ' + items.length + ' 题 →</button>' +
+  } else {
+    listHtml = '<div class="empty-state">' +
+      '<div class="es-glyph" aria-hidden="true">◔</div>' +
+      '<div class="es-title">暂无待复习项目</div>' +
+      '<div class="es-hint">在笔记左侧目录里点击标题行尾圆点，或按 M 打开标记菜单<br>标记过的知识点会自动汇总到这里，处理完即可从清单移除</div>' +
+      '<button type="button" class="workbench-action primary es-action" data-review-go="notes">去笔记里标记 →</button>' +
+      '</div>';
+  }
+  var triage = items.length
+    ? '<p class="review-triage">逾期 <b>' + overdueCount + '</b> 项' +
+      (maxOverdue ? ' · 最久 <b>' + maxOverdue + '</b> 天' : '') +
+      ' · 本轮先过 <b>' + batch + '</b> 张</p>'
+    : '<p class="review-triage">标记过的知识点会按「薄弱优先、逾期越久越靠前」汇总到这里。</p>';
+  el.innerHTML = '<div class="workbench-hero"><div><h1 id="review-page-title" class="workbench-title">待复习清单</h1><p class="workbench-sub">薄弱优先、逾期越久越靠前；点击条目回到原文，重新标记后自动从清单移除。</p>' + triage + '</div>' +
+    '<button type="button" class="workbench-action primary" data-session-start="1"' + (items.length ? '' : ' disabled aria-disabled="true"') + '>开始复习 · 本轮 ' + batch + ' 张 →</button>' +
     '<div class="review-filter" role="group" aria-label="待复习筛选">' +
       '<button type="button" class="review-filter-btn' + (reviewFilter === "all" ? " active" : "") + '" data-review-filter="all" aria-pressed="' + (reviewFilter === "all" ? "true" : "false") + '">全部 ' + items.length + '</button>' +
       '<button type="button" class="review-filter-btn' + (reviewFilter === "review" ? " active" : "") + '" data-review-filter="review" aria-pressed="' + (reviewFilter === "review" ? "true" : "false") + '">待复习 ' + reviewCount + '</button>' +
       '<button type="button" class="review-filter-btn' + (reviewFilter === "weak" ? " active" : "") + '" data-review-filter="weak" aria-pressed="' + (reviewFilter === "weak" ? "true" : "false") + '">薄弱 ' + weakCount + '</button>' +
     '</div></div>' +
-    '<section class="home-summary narrow stagger"><div class="home-summary-card spot"><div class="home-summary-label">待处理</div><div class="home-summary-value">' + items.length + '</div><div class="home-summary-note">待复习 + 薄弱</div></div><div class="home-summary-card spot"><div class="home-summary-label">薄弱</div><div class="home-summary-value">' + weakCount + '</div><div class="home-summary-note">建议优先处理</div></div></section>' +
     '<section class="workbench-panel spot review-page-list">' + listHtml + '</section>';
   animateCounters(el);
   el.onclick = function (event) {
@@ -4398,30 +4523,63 @@ function renderReviewPage() {
    队列是快照：一次最多 20 张，评完不会从中途被重排打断。 */
 var sessionState = null;
 var sessionAnswerCache = {};
-function handleSessionKey(e) { if (typeof sessionOpen !== "function" || !sessionOpen()) return false; if (e.preventDefault) e.preventDefault(); if (e.key === "Escape" || e.key === "Esc") { closeSession(); return true; } if (e.key === " " || e.key === "Enter") { if (!sessionState || !sessionState.revealed) revealSession(); return true; } if (e.key === "1" || e.key === "2" || e.key === "3") { rateSession(e.key === "1" ? "weak" : e.key === "2" ? "review" : "done"); return true; } if (e.key === "r" || e.key === "R") { startSession(); return true; } return true; }
+var sessionReturnFocus = null;
+var SESSION_BATCH = 20;      // 一轮最多 20 张；按钮与结束页都写明「本轮 N / 共 M 项」
+/* 会话打开时只拦截会话自己的键。
+   曾经的写法对**每个** keydown 先 preventDefault 再 return true：Tab 失效、F5/Ctrl+F/Ctrl+P 全灭，
+   焦点在「结束本轮」按钮上按 Enter 不会关闭而是揭示答案。 */
+function handleSessionKey(e) {
+  if (typeof sessionOpen !== "function" || !sessionOpen()) return false;
+  var k = e.key;
+  if (k === "Escape" || k === "Esc") { if (e.preventDefault) e.preventDefault(); closeSession(); return true; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;          // 浏览器快捷键一律放行
+  var onControl = !!(e.target && e.target.closest && e.target.closest("button, a[href], input, textarea, select, summary, [role=button]"));
+  if (k === " " || k === "Enter") {
+    if (onControl) return false;                                 // 焦点在按钮上：交给按钮自己
+    if (e.preventDefault) e.preventDefault();
+    if (!sessionState || !sessionState.revealed) revealSession();
+    return true;
+  }
+  if (k === "1" || k === "2" || k === "3") { if (e.preventDefault) e.preventDefault(); rateSession(k === "1" ? "weak" : k === "2" ? "review" : "done"); return true; }
+  if (k === "4") { if (e.preventDefault) e.preventDefault(); skipSession(); return true; }
+  if (k === "z" || k === "Z") { if (e.preventDefault) e.preventDefault(); undoSession(); return true; }
+  if (k === "r" || k === "R") { if (e.preventDefault) e.preventDefault(); startSession(); return true; }
+  return false;                                                   // Tab / 方向键 / F5 等交给浏览器
+}
 function sessionOpen() {
   var el = $("session-overlay");
   return !!(el && el.classList && !el.classList.contains("hidden"));
 }
+/* 背景在会话期间移出 tab 序与可访问树（aria-modal 只是一句声明，AT 未必遵守） */
+function setShellInert(on) {
+  var shell = typeof document !== "undefined" && document.querySelector ? document.querySelector(".app-shell") : null;
+  if (!shell) return;
+  try { shell.inert = !!on; } catch (e) {}
+  if (shell.setAttribute) { if (on) shell.setAttribute("aria-hidden", "true"); else shell.removeAttribute("aria-hidden"); }
+}
 function startSession() {
   var items = reviewItems();
   if (!items.length) { toast("待复习队列是空的，先去笔记里标记几条"); return; }
-  sessionState = { queue: items.slice(0, 20), idx: 0, revealed: false, tally: { done: 0, review: 0, weak: 0 } };
+  sessionState = { queue: items.slice(0, SESSION_BATCH), total: items.length, idx: 0, revealed: false, tally: { done: 0, review: 0, weak: 0 }, skipped: 0, undo: null };
   var el = $("session-overlay");
   if (!el) return;
+  if (!sessionReturnFocus && typeof document !== "undefined") sessionReturnFocus = document.activeElement || null;
   el.classList.remove("hidden");
   el.setAttribute("aria-hidden", "false");
+  setShellInert(true);
   renderSession();
-  var closeBtn = el.querySelector ? el.querySelector(".session-close") : null;
-  if (closeBtn && closeBtn.focus) closeBtn.focus();
 }
 function closeSession() {
   var el = $("session-overlay");
   if (el) { el.classList.add("hidden"); el.setAttribute("aria-hidden", "true"); }
+  setShellInert(false);
   sessionState = null;
-  reviewDirty = true;
-  renderReviewBadge();
-  if (viewMode === "review") renderReviewPage();
+  refreshProgressViews();          // 会话期间延迟的刷新在这里统一补上
+  var back = sessionReturnFocus; sessionReturnFocus = null;
+  var target = back && back.isConnected !== false ? back : null;
+  if (!target && typeof document !== "undefined" && document.querySelector) target = document.querySelector("[data-session-start]");
+  if (!target) target = $("nav-review");
+  if (target && typeof target.focus === "function") { try { target.focus(); } catch (e) {} }
 }
 function sectionHtmlFromMarkdown(md, anchor) {
   if (typeof document === "undefined" || !document.createElement) return "";
@@ -4440,23 +4598,50 @@ function sectionHtmlFromMarkdown(md, anchor) {
   }
   return out;
 }
+/* 自评后的下次间隔（与 reviewDueInfo 的阶梯一致）：薄弱 → 明天；待复习 → 降一级；已掌握 → 升一级 */
+function sessionConsequence(info, state) {
+  var lv = info.level || 0, last = REVIEW_INTERVALS.length - 1;
+  if (state === "weak") return "明天";
+  var days = state === "review" ? REVIEW_INTERVALS[Math.max(0, lv - 1)] : REVIEW_INTERVALS[Math.min(last, lv + 1)];
+  return days + " 天后";
+}
+function updateSessionProgress() {
+  var fill = $("session-progress-fill"), st = sessionState;
+  if (!fill || !fill.style) return;
+  var p = st && st.queue.length ? Math.min(1, st.idx / st.queue.length) : 0;
+  fill.style.transform = "scaleX(" + p + ")";
+}
+/* 每次重建后把焦点放到"此刻该读的东西"上：出题态 → 题目；已揭示 → 答案；结束 → 结束标题。
+   焦点落在标题/答案上时，空格与 Enter 仍是会话语义（揭示），1/2/3 仍是自评。 */
+function focusSessionTarget() {
+  var body = $("session-body"), st = sessionState;
+  if (!body || !body.querySelector) return;
+  var t = body.querySelector(st && st.revealed && st.idx < st.queue.length ? "#session-answer" : "#session-title");
+  if (t && typeof t.focus === "function") { try { t.focus({ preventScroll: true }); } catch (e) { try { t.focus(); } catch (e2) {} } }
+}
 function renderSession() {
-  var st = sessionState, body = $("session-body"), step = $("session-step");
+  var st = sessionState, body = $("session-body"), step = $("session-step"), total = $("session-total");
   if (!st || !body) return;
+  if (total) total.textContent = "共 " + st.total + " 项待复习";
+  updateSessionProgress();
   if (st.idx >= st.queue.length) {
+    var rated = st.tally.done + st.tally.review + st.tally.weak;
+    var remaining = Math.max(0, st.total - rated);
     if (step) step.textContent = "本轮结束";
     body.innerHTML =
-      '<div class="session-done-title">这一轮过完了</div>' +
-      '<div class="session-meta">共 ' + st.queue.length + ' 张。自评会直接改写掌握度与下次到期时间。</div>' +
+      '<h2 class="session-done-title" id="session-title" tabindex="-1">这一轮过完了</h2>' +
+      '<div class="session-meta">本轮 ' + st.queue.length + ' / ' + st.total + ' 项' + (st.skipped ? ' · 跳过 ' + st.skipped + ' 张' : '') +
+        ' · 剩余 ' + remaining + ' 项。自评已改写掌握度与下次到期时间。</div>' +
       '<div class="session-tally">' +
-        '<div>会<b>' + st.tally.done + '</b></div>' +
-        '<div>模糊<b>' + st.tally.review + '</b></div>' +
-        '<div>不会<b>' + st.tally.weak + '</b></div>' +
+        '<div>已掌握<b>' + st.tally.done + '</b></div>' +
+        '<div>待复习<b>' + st.tally.review + '</b></div>' +
+        '<div>薄弱<b>' + st.tally.weak + '</b></div>' +
       '</div>' +
       '<div class="session-actions">' +
-        '<button type="button" class="session-btn done" data-session-act="again">再来一轮<kbd>R</kbd></button>' +
+        (remaining ? '<button type="button" class="session-btn done" data-session-act="again">继续下一批 · ' + Math.min(SESSION_BATCH, remaining) + ' 张<kbd>R</kbd></button>' : '') +
         '<button type="button" class="session-btn" data-session-act="exit">返回复习清单<kbd>Esc</kbd></button>' +
       '</div>';
+    focusSessionTarget();
     return;
   }
   var item = st.queue[st.idx];
@@ -4466,30 +4651,47 @@ function renderSession() {
   if (info.lastTs) meta.push("上次 " + relPastText(info.lastTs));
   meta.push("间隔 " + (info.intervalDays || 1) + " 天");
   if (step) step.textContent = (st.idx + 1) + " / " + st.queue.length;
+  var sub = '<div class="session-sub-actions">' +
+    (st.undo ? '<button type="button" class="session-link" data-session-act="undo">撤销上一张<kbd>Z</kbd></button>' : '') +
+    '<button type="button" class="session-link" data-session-act="skip">跳过这张<kbd>4</kbd></button>' +
+  '</div>';
   var actions = st.revealed
     ? '<div class="session-actions">' +
-        '<button type="button" class="session-btn weak" data-session-rate="weak">不会<kbd>1</kbd></button>' +
-        '<button type="button" class="session-btn review" data-session-rate="review">模糊<kbd>2</kbd></button>' +
-        '<button type="button" class="session-btn done" data-session-rate="done">会<kbd>3</kbd></button>' +
-      '</div>'
+        '<button type="button" class="session-btn weak" data-session-rate="weak">薄弱 · ' + sessionConsequence(info, "weak") + '<kbd>1</kbd></button>' +
+        '<button type="button" class="session-btn review" data-session-rate="review">待复习 · ' + sessionConsequence(info, "review") + '<kbd>2</kbd></button>' +
+        '<button type="button" class="session-btn done" data-session-rate="done">已掌握 · ' + sessionConsequence(info, "done") + '<kbd>3</kbd></button>' +
+      '</div>' + sub
     : '<div class="session-actions">' +
         '<button type="button" class="session-btn done" data-session-act="reveal">看答案<kbd>空格</kbd></button>' +
-      '</div>';
+      '</div>' + sub;
   body.innerHTML =
-    '<div class="session-title" id="session-title">' + Renderer.esc(item.text) + '</div>' +
+    '<h2 class="session-title" id="session-title" tabindex="-1">' + Renderer.esc(item.text) + '</h2>' +
     '<div class="session-meta">' + meta.join(" · ") + '</div>' +
     (st.revealed
-      ? '<div class="session-answer" id="session-answer"><div class="session-empty">载入原文…</div></div>'
+      ? '<div class="session-answer" id="session-answer" tabindex="-1"><div class="session-empty">载入原文…</div></div>'
       : '<div class="session-ask">先在心里回答一遍，再看答案。</div>') +
     actions;
   if (st.revealed) fillSessionAnswer(item);
+  focusSessionTarget();
 }
-function fillSessionAnswer(item) {
+/* 答案必须包在 .doc 里：否则阅读排版（衬线 / 16.5px / 表格 / 代码块）一条都不生效，
+   卡片上最该被"读"的那段文字会退回 13.5px 黑体。 */
+function sessionAnswerHtml(html) { return html ? '<div class="doc">' + html + '</div>' : ""; }
+function sessionEmptyHtml(kind) {
+  var text = kind === "error" ? "原文载入失败。" : "这一节没有正文。";
+  var retry = kind === "error" ? '<button type="button" class="session-link" data-session-act="retry">重试</button>' : "";
+  return '<div class="session-empty">' + text + '</div>' +
+    '<div class="session-sub-actions">' + retry +
+      '<button type="button" class="session-link" data-session-act="open">打开原文</button>' +
+      '<button type="button" class="session-link" data-session-act="skip">跳过这张<kbd>4</kbd></button>' +
+    '</div>';
+}
+function fillSessionAnswer(item, force) {
   var slot = $("session-answer");
   if (!slot) return;
   var store = sessionAnswerCache[item.path];
-  if (store && store[item.anchor] !== undefined) {
-    slot.innerHTML = store[item.anchor] || '<div class="session-empty">这一节没有正文，回到原文查看。</div>';
+  if (!force && store && store[item.anchor] !== undefined) {
+    slot.innerHTML = sessionAnswerHtml(store[item.anchor]) || sessionEmptyHtml("empty");
     return;
   }
   fetch("/api/file?path=" + encodeURIComponent(item.path))
@@ -4497,14 +4699,17 @@ function fillSessionAnswer(item) {
     .then(function (data) {
       var cur = sessionState;
       if (!cur || !cur.revealed || cur.queue[cur.idx] !== item) return;
-      if (data && data.error) { slot.innerHTML = '<div class="session-empty">' + Renderer.esc(data.error) + '</div>'; return; }
+      var live = $("session-answer");
+      if (!live) return;
+      if (data && data.error) { live.innerHTML = sessionEmptyHtml("error"); return; }
       var bucket = sessionAnswerCache[item.path] || (sessionAnswerCache[item.path] = {});
       var html = sectionHtmlFromMarkdown((data && data.content) || "", item.anchor);
       bucket[item.anchor] = html;
-      slot.innerHTML = html || '<div class="session-empty">这一节没有正文，回到原文查看。</div>';
+      live.innerHTML = sessionAnswerHtml(html) || sessionEmptyHtml("empty");
     })
     .catch(function () {
-      if (slot) slot.innerHTML = '<div class="session-empty">原文载入失败，按 Esc 回到复习清单。</div>';
+      var live = $("session-answer");
+      if (live) live.innerHTML = sessionEmptyHtml("error");
     });
 }
 function revealSession() {
@@ -4517,11 +4722,42 @@ function rateSession(state) {
   var st = sessionState;
   if (!st || !st.revealed || st.idx >= st.queue.length) return;
   var item = st.queue[st.idx];
-  setMark(item.path, item.anchor, state);   // 同时写 marks 与复习事件
+  var prevMark = getMark(item.path, item.anchor);
+  setMark(item.path, item.anchor, state, { defer: true });   // 同时写 marks 与复习事件；界面刷新推迟到 closeSession
+  var ev = reviewEvents[reviewEvents.length - 1];
+  st.undo = { idx: st.idx, item: item, prevMark: prevMark, state: state, eventTs: ev && ev.key === markKey(item.path, item.anchor) ? ev.ts : 0 };
   st.tally[state] = (st.tally[state] || 0) + 1;
   st.idx++;
   st.revealed = false;
   renderSession();
+}
+function skipSession() {
+  var st = sessionState;
+  if (!st || st.idx >= st.queue.length) return;
+  st.skipped++;
+  st.idx++;
+  st.revealed = false;
+  renderSession();
+}
+/* 撤销上一张：把刚写入的标记与复习事件一起撤回，回到那张卡片的"已揭示"状态 */
+function undoSession() {
+  var st = sessionState, u = st && st.undo;
+  if (!u) return;
+  var key = markKey(u.item.path, u.item.anchor);
+  if (u.eventTs) {
+    for (var i = reviewEvents.length - 1; i >= 0; i--) {
+      if (reviewEvents[i].key === key && reviewEvents[i].ts === u.eventTs) { reviewEvents.splice(i, 1); break; }
+    }
+    try { localStorage.setItem("mdviewer:review-events", JSON.stringify(reviewEvents)); } catch (e) {}
+  }
+  if (u.prevMark) marks[key] = u.prevMark; else delete marks[key];
+  try { localStorage.setItem("mdviewer:marks", JSON.stringify(marks)); } catch (e) {}
+  st.tally[u.state] = Math.max(0, (st.tally[u.state] || 0) - 1);
+  st.idx = u.idx;
+  st.revealed = true;
+  st.undo = null;
+  renderSession();
+  toast("已撤销上一张的自评", { tone: "info" });
 }
 
 function showHome(options) { return activateWorkbenchView("home", "home-page", renderHomePage, options); }
@@ -4750,6 +4986,8 @@ function jumpToSection(sec) {
 contentEl.addEventListener("click", function (e) {
   var a = e.target && typeof e.target.closest === "function" ? e.target.closest("a") : null;
   if (a) {
+    // 带修饰键或非左键：交给浏览器（Cmd/Ctrl+点击开新标签、中键新标签），不要拦截
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || (typeof e.button === "number" && e.button !== 0)) return;
     var fl = a.getAttribute && a.getAttribute("data-file-link");
     if (fl) { e.preventDefault(); openFile(fl, a.getAttribute("data-anchor-link") || "", true); return; }
     var al = a.getAttribute && a.getAttribute("data-anchor-link");
@@ -5000,6 +5238,14 @@ function handleGlobalKey(e) {  if (!e || !e.key) return;  if (handleSessionKey(e
     }
     return;
   }
+  // 工作台切换：Alt+1 / 2 / 3（首页 / 笔记 / 复习）
+  if (e.altKey && !mod && (e.key === "1" || e.key === "2" || e.key === "3")) {
+    e.preventDefault();
+    if (e.key === "1") showHome();
+    else if (e.key === "2") openNotesView();
+    else showReview();
+    return;
+  }
   if (e.key === "F3" && target !== $("edit-source")) {
     e.preventDefault();
     if (!findBarVisible()) openFind();
@@ -5209,11 +5455,34 @@ function toast(msg, opts) {
   el.addEventListener("mouseleave", function () { el.classList.remove("show"); });
 })();
 
-/* ---------- 主题 ---------- */
-function setTheme(theme) {
+/* ---------- 主题 ----------
+   applyTheme 只改属性；setTheme 是"用户手动选择"（落盘，之后不再跟随系统）。
+   初始化时若本地没有手动选择，就跟随系统并监听系统变化——曾经的写法在首次加载时
+   把推导出的主题写进了 localStorage，于是"跟随系统"只生效一次。 */
+var themeFollowsSystem = false;
+function applyTheme(theme) {
   theme = theme === "light" ? "light" : "dark";
   if (document.documentElement && document.documentElement.setAttribute) document.documentElement.setAttribute("data-theme", theme);
-  try { localStorage.setItem("mdviewer:theme", theme); } catch (e) {}
+}
+function setTheme(theme) {
+  themeFollowsSystem = false;
+  applyTheme(theme);
+  try { localStorage.setItem("mdviewer:theme", theme === "light" ? "light" : "dark"); } catch (e) {}
+}
+function systemTheme() {
+  try { return (typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark"; }
+  catch (e) { return "dark"; }
+}
+function followSystemTheme() {
+  themeFollowsSystem = true;
+  applyTheme(systemTheme());
+  try {
+    if (typeof matchMedia !== "function") return;
+    var mq = matchMedia("(prefers-color-scheme: light)");
+    var onChange = function (ev) { if (themeFollowsSystem) applyTheme(ev && ev.matches ? "light" : "dark"); };
+    if (mq.addEventListener) mq.addEventListener("change", onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+  } catch (e) {}
 }
 /* 揭示圆心：优先取触发按钮的中心（视觉上"从按钮里涌出来"），拿不到退回视口中心 */
 function revealOrigin(el) {
@@ -5268,13 +5537,8 @@ function toggleTheme(originEl) {
 }
 var savedTheme = null;
 try { savedTheme = localStorage.getItem("mdviewer:theme"); } catch (e) {}
-if (!savedTheme) {
-  // 未手动选择过主题时，跟随系统明暗
-  try {
-    savedTheme = (typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
-  } catch (e) { savedTheme = "dark"; }
-}
-setTheme(savedTheme);
+if (savedTheme === "light" || savedTheme === "dark") applyTheme(savedTheme);
+else followSystemTheme();   // 未手动选择过主题：跟随系统明暗，并持续监听
 
 /* ---------- 侧栏收起 ---------- */
 function updateSidebarToggleUI() {
@@ -5761,7 +6025,26 @@ $("boot-retry").addEventListener("click", function () {
 /* ---------- 全局快捷键：唯一一处 keydown 挂载 ---------- */
 if (typeof window !== "undefined" && window.addEventListener) {
   window.addEventListener("keydown", handleGlobalKey);
-$("session-overlay").addEventListener("click", function (event) { var rate = event.target.closest ? event.target.closest("[data-session-rate]") : null; if (rate) { rateSession(rate.getAttribute("data-session-rate")); return; } var act = event.target.closest ? event.target.closest("[data-session-act]") : null; if (act) { var a = act.getAttribute("data-session-act"); if (a === "reveal") revealSession(); else if (a === "again") startSession(); else closeSession(); return; } if (event.target === this) closeSession(); });
+$("session-overlay").addEventListener("click", function (event) { var rate = event.target.closest ? event.target.closest("[data-session-rate]") : null; if (rate) { rateSession(rate.getAttribute("data-session-rate")); return; } var act = event.target.closest ? event.target.closest("[data-session-act]") : null; if (act) { var a = act.getAttribute("data-session-act"); if (a === "reveal") revealSession(); else if (a === "again") startSession(); else if (a === "undo") undoSession(); else if (a === "skip") skipSession(); else if (a === "retry") { var st = sessionState; if (st && st.queue[st.idx]) fillSessionAnswer(st.queue[st.idx], true); } else if (a === "open") { var it = sessionState && sessionState.queue[sessionState.idx]; closeSession(); if (it) openFile(it.path, it.anchor, true); } else closeSession(); return; } if (event.target === this) closeSession(); });
+/* 会话内的 Tab 循环：背景已 inert，这里保证焦点不会从最后一个按钮漏到浏览器 UI 之外 */
+$("session-overlay").addEventListener("keydown", function (e) {
+  if (e.key !== "Tab" || !e.target) return;
+  var overlay = $("session-overlay");
+  var nodes = overlay.querySelectorAll ? overlay.querySelectorAll("button, [href], [tabindex]") : [];
+  var list = [];
+  for (var i = 0; i < nodes.length; i++) {
+    var n = nodes[i];
+    if (n.disabled) continue;
+    if (n.getAttribute && n.getAttribute("tabindex") === "-1") continue;
+    list.push(n);
+  }
+  if (!list.length) return;
+  var first = list[0], last = list[list.length - 1];
+  var active = document.activeElement;
+  var inside = overlay.contains && active ? overlay.contains(active) : true;
+  if (e.shiftKey && (active === first || !inside)) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+});
 $("session-close").addEventListener("click", closeSession);
 }
 
