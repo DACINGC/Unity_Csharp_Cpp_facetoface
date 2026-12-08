@@ -1090,11 +1090,13 @@
     transform: translateY(0);
     transition: transform var(--dur-base) var(--ease-expo), height var(--dur-base) var(--ease-expo), opacity var(--dur-base) var(--ease-expo);
   }
-  /* View Transitions：切换工作台/文档时内容区做一次"抬起 + 淡出/淡入" */
-  #content:not(.hidden), #home-page:not(.hidden), #review-page:not(.hidden) { view-transition-name: pane; }
-  ::view-transition-old(pane) { animation: vt-out var(--dur-base) var(--ease-expo) both; }
-  ::view-transition-new(pane) { animation: rise var(--dur-slow) var(--ease-expo) both; }
-  @keyframes vt-out { to { opacity: 0; transform: translateY(-6px); } }
+  /* View Transitions：文档走 pane；首页 / 复习各自独立成组。
+     三个页面共用 pane 时，浏览器会对同一组做宽高插值（长文档会被压成 1/20），
+     读起来像「从右上角弹出来」。各自命名后几何形变消失。
+     具体的进出场动画统一在下方「视图切换分层」那一组里定义（避免同一伪元素被声明两次）。 */
+  #content:not(.hidden) { view-transition-name: pane; }
+  #home-page:not(.hidden) { view-transition-name: vhome; }
+  #review-page:not(.hidden) { view-transition-name: vreview; }
   /* 主题涟漪揭示：以切换按钮为圆心，新主题从一圈圆形里铺开。
      期间把内容区的 pane 摘掉并停用 root 的默认交叉淡入——否则两套过渡会叠在一起糊成一团。
      用 html.theme-revealing 限定，避免影响上面「切换工作台 / 进入文档」那套已验证的 pane 过渡。 */
@@ -2025,11 +2027,21 @@
       transition: transform var(--motion-state) var(--ease-out-strong);
     }
 
-    /* 视图切换：位移收到 4px，进入 200ms / 退出 140ms（退出更快） */
-    @keyframes pane-in { from { opacity: 0; transform: translateY(4px); } }
+    /* 视图切换：笔记页(pane)从左侧滑入，位移只给 24px（整页铺满视口，横向比纵向更显眼，
+       不需要更长的距离）；首页 / 复习仍是「整页上浮交接」。两套都不插值宽高。
+       三条动画各自独立的原因见下方注释：位移与淡入若共用一条曲线，位移最大那刻新页还几乎透明。
+       笔记页的 old/new 两条规则统一放在下方「视图切换分层」组里（那里还要和 crumb 分层配合），
+       这里只管首页 / 复习。 */
     @keyframes pane-out { to { opacity: 0; } }
-    ::view-transition-old(pane) { animation: pane-out 140ms var(--ease-out-strong) both; }
-    ::view-transition-new(pane) { animation: pane-in 200ms var(--ease-out-strong) both; }
+    @keyframes pane-in-left { from { transform: translateX(-24px); } }
+    @keyframes mv-out  { to { opacity: 0; transform: translateY(-16px); } }
+    @keyframes mv-fade { from { opacity: 0; } }
+    @keyframes mv-rise { from { transform: translateY(28px) scale(.99); } }
+    ::view-transition-old(vhome), ::view-transition-old(vreview) { animation: mv-out 90ms linear both; }
+    ::view-transition-new(vhome), ::view-transition-new(vreview) {
+      animation: mv-fade 90ms linear both,
+                 mv-rise 340ms cubic-bezier(.25, .1, .25, 1) both;
+    }
 
     /* 触屏上关掉"假 hover"位移（悬停门控） */
     @media (hover: none), (pointer: coarse) {
@@ -2089,6 +2101,10 @@
        ----------------------------------------------------------------------------
        之前的切换是"一整块内容淡入"，面包屑和正文同时出现，读起来像一张图被换掉。
        分层之后眼睛先看到"我在哪"（面包屑路径），再看到新内容。
+       笔记页(pane)从左侧滑入：24px 就够——整页铺满视口，横向位移比纵向更抓眼，
+       拉长距离只会让纸页"飞进来"而不是"滑进来"。
+       淡入 90ms 先完成、位移走满 300ms，后 180ms 是在全不透明下移动的，
+       所以这 24px 是真的看得见（和首页/复习同一套「拆开」原则）。
        主题切换时把 crumb 层摘掉，避免和主题涟漪两套过渡叠在一起。
        ============================================================================ */
     #crumb { view-transition-name: crumb; }
@@ -2096,10 +2112,17 @@
     @keyframes crumb-in { from { opacity: 0; transform: translateY(2px); } }
     ::view-transition-old(crumb) { animation: pane-out 90ms linear both; }
     ::view-transition-new(crumb) { animation: crumb-in 140ms var(--ease-out-strong) both; }
-    ::view-transition-new(pane) { animation: pane-in 200ms var(--ease-out-strong) 30ms both; }
+    /* 笔记页：旧页 120ms 淡出；新页 30ms 后起步，淡入 90ms 走完、横向位移走满 300ms */
+    ::view-transition-old(pane) { animation: pane-out 120ms linear both; }
+    ::view-transition-new(pane) {
+      animation: mv-fade 90ms linear 30ms both,
+                 pane-in-left 300ms cubic-bezier(.25, .1, .25, 1) 30ms both;
+    }
     @media (prefers-reduced-motion: reduce) {
       ::view-transition-old(crumb), ::view-transition-new(crumb),
-      ::view-transition-old(pane), ::view-transition-new(pane) { animation: none; }
+      ::view-transition-old(pane), ::view-transition-new(pane),
+      ::view-transition-old(vhome), ::view-transition-new(vhome),
+      ::view-transition-old(vreview), ::view-transition-new(vreview) { animation: none; }
     }
 
     /* ============================================================================
@@ -2799,49 +2822,94 @@ function openFile(path, anchor, flash, opts) {
   if (editing && !exitEditMode(false)) return Promise.resolve(null); // 有未保存修改时先确认
   var seq = ++openSeq;
   var wasDocument = viewMode === "document";
-  if (!wasDocument) showDocumentView();
-  else saveScrollPos(); // 切换前记住当前阅读位置
+  /* 首屏（含 ?path= 深链）不做「切进来」的过渡：那时启动覆盖层还在、正文还是骨架屏，
+     播放滑入等于给一次空白加载加动画。等索引就绪后的真实导航才播。 */
+  var firstPaintOpen = typeof firstBoot !== "undefined" && firstBoot;
   var prevPath = current ? current.path : null;
   var prevScroll = wasDocument && mainEl && typeof mainEl.scrollTop === "number" ? mainEl.scrollTop : 0;
-  showLoadingSkeleton();
+  /* 从首页 / 复习进入笔记页：先取正文，再把「切换视图 + 渲染正文」放进**同一次** View Transition。
+     早期实现是立刻切到文档视图（先显示骨架屏），过渡在骨架屏上就跑完了，
+     正文随后直接出现——看起来就是「没有从左往右的缓动」：滑进来的是空壳。
+     正文就绪后再切，滑入的才是真内容。
+     读取超过 200ms 时退回旧行为：先切过去显示骨架屏，至少给一个等待反馈。 */
+  var entered = wasDocument;
+  var entryTimer = null;
+  var enterNow = function () {
+    if (entered || seq !== openSeq) return;  // 已被更晚的请求取代，别把骨架屏盖到新正文上
+    entered = true;
+    if (entryTimer) { clearTimeout(entryTimer); entryTimer = null; }
+    showDocumentView();
+    showLoadingSkeleton();
+  };
+  if (wasDocument) saveScrollPos(); // 切换前记住当前阅读位置
+  else if (firstPaintOpen) {
+    /* 首屏：同步切过去，不播过渡（否则启动覆盖层后面会滑一次空白骨架） */
+    entered = true;
+    syncDocumentView();
+    showLoadingSkeleton();
+  } else if (typeof setTimeout === "function") entryTimer = setTimeout(enterNow, 200);
   return fetch("/api/file?path=" + encodeURIComponent(path)).then(function (r) { return r.json(); })
     .then(function (data) {
       if (seq !== openSeq) return null;   // 已被更晚的请求取代，直接丢弃
       loadingDoc = false;
-      if (data.error) { showError(data.error); return null; }
+      if (data.error) { enterNow(); showError(data.error); return null; }
       current = data;
       try { localStorage.setItem("mdviewer:last", path); } catch (e) {}
       rememberRecent(path);
       setDiskChanged(false); // 内容刚取自磁盘，清除「已更新」提示
-      renderContent(data);
-      // 优先用服务端按最新文件内容解析的小节树渲染目录（页面打开期间文件被改也不会过期）
-      renderToc(((data.headings && data.headings.length) ? data.headings : file.headings) || []);
-      updateCrumb(data);
-      updateFileProgress();
-      highlightFile(path);
-      collapseSidebarOnSmallScreens(); // 窄屏抽屉：打开文件后自动收起，露出正文
-      // 文档历史：首次加载 replaceState 规范化地址；用户导航 pushState；后退/前进由 popstate 恢复
-      if (!histReady) {
-        histReady = true;
-        histStack = [{ path: data.path, anchor: anchor || "", scroll: prevScroll }];
-        histBase = 0;
-        histIndex = 0;
-        try { history.replaceState({ i: histAbsIndex() }, "", histUrl(data.path, anchor)); } catch (e) {}
-      } else if (!(opts && opts.pushHistory === false)) {
-        pushHistory(prevPath, prevScroll, data.path, anchor || "");
+      var apply = function () {
+        renderContent(data);
+        // 优先用服务端按最新文件内容解析的小节树渲染目录（页面打开期间文件被改也不会过期）
+        renderToc(((data.headings && data.headings.length) ? data.headings : file.headings) || []);
+        updateCrumb(data);
+        updateFileProgress();
+        highlightFile(path);
+        collapseSidebarOnSmallScreens(); // 窄屏抽屉：打开文件后自动收起，露出正文
+        // 文档历史：首次加载 replaceState 规范化地址；用户导航 pushState；后退/前进由 popstate 恢复
+        if (!histReady) {
+          histReady = true;
+          histStack = [{ path: data.path, anchor: anchor || "", scroll: prevScroll }];
+          histBase = 0;
+          histIndex = 0;
+          try { history.replaceState({ i: histAbsIndex() }, "", histUrl(data.path, anchor)); } catch (e) {}
+        } else if (!(opts && opts.pushHistory === false)) {
+          pushHistory(prevPath, prevScroll, data.path, anchor || "");
+        }
+        // 按当前筛选范围计算上/下一个是否可用
+        var list = filteredFiles();
+        var first = list.indexOf(file);
+        $("btn-prev").disabled = first <= 0;
+        $("btn-next").disabled = first >= list.length - 1;
+      };
+      if (entered) {
+        apply();
+        if (anchor) doubleRaf(function () { scrollToAnchor(anchor, flash); });
+        else if (!(opts && opts.skipRestore)) doubleRaf(restoreScrollPos);
+        return data;
       }
-      // 按当前筛选范围计算上/下一个是否可用
-      var list = filteredFiles();
-      var first = list.indexOf(file);
-      $("btn-prev").disabled = first <= 0;
-      $("btn-next").disabled = first >= list.length - 1;
-      if (anchor) doubleRaf(function () { scrollToAnchor(anchor, flash); });
-      else if (!(opts && opts.skipRestore)) doubleRaf(restoreScrollPos);
-      return data;
+      entered = true;
+      if (entryTimer) { clearTimeout(entryTimer); entryTimer = null; }
+      /* 用 runViewTransitionAsync：等这次过渡的 update 回调跑完（正文已进 DOM）再让调用方继续。
+         否则依赖 .then 的调用方（搜索定位、历史恢复）会在正文渲染前动手。 */
+      return runViewTransitionAsync(function () {
+        syncDocumentView();
+        apply();
+        /* 快照必须落在记忆位置：否则过渡结束后正文会从顶部再跳一次。
+           读一次 scrollHeight 强制排版，scrollTop 才作用在真实高度上。 */
+        if (!anchor && !(opts && opts.skipRestore) && mainEl) {
+          void mainEl.scrollHeight;
+          restoreScrollPos();
+        }
+      }).then(function () {
+        if (anchor) doubleRaf(function () { scrollToAnchor(anchor, flash); });
+        else if (!(opts && opts.skipRestore)) doubleRaf(restoreScrollPos);
+        return data;
+      });
     })
     .catch(function (e) {
       if (seq !== openSeq) return null;   // 过期请求的失败同样忽略
       loadingDoc = false;
+      enterNow();
       showError(e.message);
       return null;
     });
@@ -3424,6 +3492,30 @@ function runViewTransition(mutate) {
     mutate();
   }
 }
+/* 同上，但返回一个 Promise：在 update 回调**真正执行完**之后才 resolve。
+   用途——openFile 要等正文渲染进 DOM 才允许调用方（搜索定位、历史恢复）继续操作。
+   update 回调是异步的，若用上面那个不返回值的版本，调用方的 .then 会抢跑。 */
+function runViewTransitionAsync(mutate) {
+  if (typeof document === "undefined" || typeof document.startViewTransition !== "function" || prefersReducedMotion()) {
+    try { mutate(); } catch (e) { return Promise.reject(e); }
+    return Promise.resolve();
+  }
+  var ran = false;
+  var once = function () { if (ran) return; ran = true; mutate(); };
+  try {
+    var t = document.startViewTransition(once);
+    if (t && t.finished && typeof t.finished.catch === "function") t.finished.catch(function () {});
+    var update = (t && t.updateCallbackDone) || null;
+    return Promise.resolve(update).then(function () {
+      if (!ran) once();   // 浏览器没调用回调时补一次，保证视图一定会切
+    }, function () {
+      if (!ran) once();
+    });
+  } catch (e) {
+    try { once(); } catch (e2) { return Promise.reject(e2); }
+    return Promise.resolve();
+  }
+}
 /* 进度环：从 0 长到目标值（不支持 / 降级时保持内联的最终值） */
 function animateRings(root) {
   if (!root || !root.querySelectorAll || prefersReducedMotion()) return;
@@ -3891,6 +3983,18 @@ function mergeReviewEvents(incomingEvents) {
  * 现在：隐藏时只置脏标记，等 activateWorkbenchView 真正切过去时再渲染一次。 */
 var homeDirty = false, reviewDirty = false;
 function markWorkbenchDirty() { homeDirty = true; reviewDirty = true; }
+/* KPI / 进度环只在数据真的变了时从 0 播一次。切页签反复进入同一工作台时数字不应从头数。 */
+var lastStatsSignature = { home: "", review: "" };
+function statsSignature(data) {
+  if (!data) return "";
+  return [data.total, data.done, data.review, data.weak, data.reviewActions].join("|");
+}
+function shouldReplayStats(view, data) {
+  var sig = statsSignature(data);
+  var replay = lastStatsSignature[view] !== sig;
+  lastStatsSignature[view] = sig;
+  return replay;
+}
 
 function refreshProgressViews() {
   refreshTocMarks();
@@ -4248,16 +4352,19 @@ function hideWorkbenchPages() {
   $("home-page").classList.add("hidden");
   $("review-page").classList.add("hidden");
 }
+/* 同步切换到文档视图（不包过渡）：openFile 需要在同一次过渡里把正文一起画出来，
+   所以把「切视图」的同步部分单独抽出来复用，两处不会漂移。 */
+function syncDocumentView() {
+  hideWorkbenchPages();
+  if (contentEl) contentEl.classList.remove("hidden");
+  $("edit-source").classList.add("hidden");
+  $("crumb").classList.remove("hidden");
+  $("read-progress").classList.remove("hidden");
+  viewMode = "document";
+  syncAppNav();
+}
 function showDocumentView() {
-  runViewTransition(function () {
-    hideWorkbenchPages();
-    if (contentEl) contentEl.classList.remove("hidden");
-    $("edit-source").classList.add("hidden");
-    $("crumb").classList.remove("hidden");
-    $("read-progress").classList.remove("hidden");
-    viewMode = "document";
-    syncAppNav();
-  });
+  runViewTransition(syncDocumentView);
 }
 function rememberDocumentScroll() {
   if (!histReady || viewMode !== "document" || !current) return;
@@ -4269,7 +4376,22 @@ function activateWorkbenchView(view, pageId, renderer, options) {
   if (!index) { toast("索引尚未加载"); return false; }
   if (editing && !exitEditMode(false)) return false;
   var sameView = viewMode === view;
-  if (!sameView) rememberDocumentScroll();
+  var page = $(pageId);
+  /* viewMode 初始就是 home，但 #home-page 首屏是 hidden / 空的。
+     只有「已经在看这一页」才跳过过渡——否则第一次进入首页会被当成空点。 */
+  var alreadyShowing = sameView && page && page.classList && !page.classList.contains("hidden");
+  if (alreadyShowing) {
+    if (options.pushHistory === false) return true;
+    if (options.replaceHistory || !histReady) {
+      histReady = true;
+      histStack = [{ view: view }];
+      histBase = 0;
+      histIndex = 0;
+      try { history.replaceState({ i: histAbsIndex(), view: view }, "", workspaceUrl(view)); } catch (e) {}
+    }
+    return true;
+  }
+  rememberDocumentScroll();
   if (findBarVisible()) closeFind();
   hideMarkMenu();
   runViewTransition(function () {
@@ -4283,8 +4405,10 @@ function activateWorkbenchView(view, pageId, renderer, options) {
     viewMode = view;
     syncAppNav();
     renderer();
+    /* 必须在回调里复位：View Transitions 的 update 是异步的，
+       写在外面会让旧快照先跳到顶部，再拿顶部去做几何过渡。 */
+    if (mainEl && typeof mainEl.scrollTop === "number") mainEl.scrollTop = 0;
   });
-  if (mainEl && typeof mainEl.scrollTop === "number") mainEl.scrollTop = 0;
   if (options.pushHistory === false) return true;
   if (options.replaceHistory || !histReady) {
     histReady = true;
@@ -4292,7 +4416,7 @@ function activateWorkbenchView(view, pageId, renderer, options) {
     histBase = 0;
     histIndex = 0;
     try { history.replaceState({ i: histAbsIndex(), view: view }, "", workspaceUrl(view)); } catch (e) {}
-  } else if (!sameView) {
+  } else {
     if (histIndex < histStack.length - 1) histStack.length = histIndex + 1;
     histStack.push({ view: view });
     histIndex = histStack.length - 1;
@@ -4415,8 +4539,10 @@ function renderHomePage() {
     '<div class="home-grid"><section class="workbench-panel spot"><div class="panel-head"><h2>待复习</h2>' + pendingLink + '</div><p class="workbench-panel-note">优先处理薄弱项与待复习项，点击即可回到原文。</p><div class="workbench-list stagger">' + pendingHtml + '</div></section>' +
       '<section class="workbench-panel spot"><div class="panel-head"><h2>' + entryTitle + '</h2><button type="button" class="panel-link" data-home-action="notes">全部笔记 →</button></div><p class="workbench-panel-note">' + entryNote + '</p><div class="workbench-list stagger">' + recent + '</div></section></div>' +
     tailSection;
-  animateRings(el);
-  animateCounters(el);
+  if (shouldReplayStats("home", data)) {
+    animateRings(el);
+    animateCounters(el);
+  }
   bindHeatmapTooltip(el);
   el.onclick = function (event) {
     var button = event.target && event.target.closest ? event.target.closest("[data-home-action]") : null;
@@ -4500,7 +4626,7 @@ function renderReviewPage() {
       '<button type="button" class="review-filter-btn' + (reviewFilter === "weak" ? " active" : "") + '" data-review-filter="weak" aria-pressed="' + (reviewFilter === "weak" ? "true" : "false") + '">薄弱 ' + weakCount + '</button>' +
     '</div></div>' +
     '<section class="workbench-panel spot review-page-list">' + listHtml + '</section>';
-  animateCounters(el);
+  if (shouldReplayStats("review", collectStatsData())) animateCounters(el);
   el.onclick = function (event) {
     var filter = event.target && event.target.closest ? event.target.closest("button[data-review-filter]") : null;
     if (filter) {

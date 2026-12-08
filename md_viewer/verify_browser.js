@@ -509,7 +509,166 @@ class CDP {
     ok("主题涟漪揭示：生成 ::view-transition-new(root) 动画、主题切换成功、类名已回收");
   } else fail("主题涟漪揭示异常：" + JSON.stringify(ripple));
 
-  /* 16) 三层降级：系统开启「减少动态效果」时不隐藏正文，且主题退回同步切换 */
+  /* 16) 页签切换不再做几何插值：工作台页面各自独立 view-transition-name。
+   *     过渡里不允许出现宽/高发生变化的 ::view-transition-group(*)
+   *     （那就是「从右上角弹出」的根因）。
+   *     同时核对「动效可见性」：总位移要够看，且新页显形时位移不能已经走完——
+   *     早期位移与淡入共用一条曲线，位移最大那刻 opacity 才 0.04，肉眼等于没动。 */
+  await cdp.send("Page.navigate", { url: BASE + "/" });
+  await sleep(1800);
+  const geom = await cdp.eval(`(async function(){
+    if (typeof document.startViewTransition !== 'function') return { support: false };
+    var morphs = [], total = 0, residual = null, opaqueAt = null, settleAt = null;
+    var orig = document.startViewTransition.bind(document);
+    document.startViewTransition = function (cb) {
+      var t = orig(cb);
+      var start = performance.now();
+      (function poll(){
+        document.getAnimations().forEach(function (a) {
+          var e = a.effect, pe = e && e.pseudoElement;
+          if (!pe || pe.indexOf('view-transition-group') < 0) return;
+          var kf = e.getKeyframes ? e.getKeyframes() : [];
+          if (kf.length < 2) return;
+          var first = kf[0], last = kf[kf.length - 1];
+          if ((first.width && last.width && first.width !== last.width) ||
+              (first.height && last.height && first.height !== last.height)) {
+            morphs.push(pe + ' w=' + first.width + '→' + last.width + ' h=' + first.height + '→' + last.height);
+          }
+        });
+        if (performance.now() - start < 600) requestAnimationFrame(poll);
+      })();
+      return t;
+    };
+    var review = document.getElementById('nav-review');
+    var home = document.getElementById('nav-home');
+    var grab = function(){
+      return document.getAnimations().filter(function(a){
+        var pe = a.effect && a.effect.pseudoElement;
+        return pe && (pe === '::view-transition-new(vhome)' || pe === '::view-transition-new(vreview)' ||
+                      pe === '::view-transition-old(vhome)' || pe === '::view-transition-old(vreview)');
+      });
+    };
+    var ty = function(s){ var m = /matrix\\(([^)]+)\\)/.exec(s || '');
+      if (!m) return 0; var p = m[1].split(','); return Math.abs(parseFloat(p[p.length - 1])) || 0; };
+    var measure = function(){
+      var list = grab();
+      if (!list.length) return;
+      list.forEach(function(a){ try { a.pause(); a.currentTime = 0; } catch (e) {} });
+      var pseudo = '::view-transition-new(vreview)';
+      if (!document.getElementById('review-page') || document.getElementById('review-page').classList.contains('hidden')) {
+        pseudo = '::view-transition-new(vhome)';
+      }
+      var cs0 = getComputedStyle(document.documentElement, pseudo);
+      total = Math.max(total, ty(cs0.transform));
+      for (var t = 0; t <= 420; t += 10) {
+        list.forEach(function(a){ try { a.currentTime = t; } catch (e) {} });
+        var cs = getComputedStyle(document.documentElement, pseudo);
+        if (settleAt === null && t >= 40 && ty(cs.transform) < 0.6) settleAt = t;
+        if (opaqueAt === null && parseFloat(cs.opacity) >= 0.95) {
+          opaqueAt = t;
+          residual = Math.round(ty(cs.transform) * 10) / 10;
+        }
+      }
+      list.forEach(function(a){ try { a.finish(); } catch (e) {} });
+    };
+    if (review) { review.click(); await new Promise(function (r) { setTimeout(r, 80); }); measure(); }
+    await new Promise(function (r) { setTimeout(r, 700); });
+    if (home) { home.click(); await new Promise(function (r) { setTimeout(r, 80); }); measure(); }
+    await new Promise(function (r) { setTimeout(r, 700); });
+    document.startViewTransition = orig;
+    return { support: true, morphs: morphs, total: Math.round(total * 10) / 10,
+             residual: residual, opaqueAt: opaqueAt, settleAt: settleAt };
+  })()`);
+  if (!geom.support) console.log("  · 浏览器不支持 View Transitions，跳过页签几何与幅度检查");
+  else {
+    if (geom.morphs.length === 0) ok("页签切换无形变：没有宽高插值的 view-transition-group");
+    else fail("页签切换仍在插值宽高：" + geom.morphs.join(" | "));
+    const totalOk = geom.total >= 20;
+    const visibleOk = geom.residual !== null && geom.residual >= 12 && geom.settleAt >= 220;
+    if (totalOk && visibleOk) {
+      ok("页签切换动效可见：总位移 " + geom.total + "px，新页完全显形时（t=" + geom.opaqueAt +
+        "ms）仍剩 " + geom.residual + "px 在继续上浮，t=" + geom.settleAt + "ms 才落定");
+    } else {
+      fail("页签切换动效不明显（总位移过小，或位移在淡入完成前就走完，" +
+        "或交叉淡入太久把位移糊掉了）：" + JSON.stringify(geom));
+    }
+  }
+
+  /* 16b) 笔记页(pane)从左侧滑入：方向必须横向、距离克制、且在不透明状态下完成位移 */
+  await cdp.send("Page.navigate", { url: BASE + "/" });
+  await sleep(1800);
+  const slide = await cdp.eval(`(async function(){
+    if (typeof document.startViewTransition !== 'function') return { support: false };
+    var orig = document.startViewTransition.bind(document);
+    var dist = 0, residual = null, opaqueAt = null, settleAt = null, dir = null;
+    var skeletonAtSnapshot = null, contentLenAtSnapshot = 0, h1AtSnapshot = null;
+    document.startViewTransition = function (cb) {
+      var t = orig(cb);
+      Promise.resolve(t && t.ready).then(function () {
+        /* 截图快照已成：此刻 #content 若还是骨架屏，说明「滑入的是空壳、正文后来才啪地出现」——
+           用户看到的就是"没有缓动"。这是本轮真正的病灶，必须一起断言。 */
+        var c = document.getElementById('content');
+        skeletonAtSnapshot = !!(c && c.querySelector('.sk-bar'));
+        contentLenAtSnapshot = c ? c.innerHTML.length : 0;
+        var h1 = c && c.querySelector('h1');
+        h1AtSnapshot = h1 ? h1.textContent.trim() : null;
+        var list = document.getAnimations().filter(function (a) {
+          var pe = a.effect && a.effect.pseudoElement;
+          return pe === '::view-transition-new(pane)';
+        });
+        if (!list.length) return;
+        list.forEach(function (a) { try { a.pause(); a.currentTime = 0; } catch (e) {} });
+        var read = function (t2) {
+          list.forEach(function (a) { try { a.currentTime = t2; } catch (e) {} });
+          var cs = getComputedStyle(document.documentElement, '::view-transition-new(pane)');
+          var m = /matrix\\(([^)]+)\\)/.exec(cs.transform || '');
+          var x = 0, y = 0;
+          if (m) { var p = m[1].split(','); x = parseFloat(p[4]) || 0; y = parseFloat(p[5]) || 0; }
+          return { x: x, y: y, op: parseFloat(cs.opacity) };
+        };
+        var s0 = read(0);
+        dist = Math.abs(s0.x);
+        dir = Math.abs(s0.x) > Math.abs(s0.y) + 1 && s0.x < 0 ? 'left' : (s0.x < 0 ? 'left' : 'other');
+        for (var time = 0; time <= 420; time += 10) {
+          var s = read(time);
+          if (settleAt === null && time >= 40 && Math.abs(s.x) < 0.6) settleAt = time;
+          if (opaqueAt === null && s.op >= 0.95) {
+            opaqueAt = time;
+            residual = Math.round(Math.abs(s.x) * 10) / 10;
+          }
+        }
+        list.forEach(function (a) { try { a.finish(); } catch (e) {} });
+      });
+      return t;
+    };
+    var item = document.querySelector('#file-list .file-item');
+    if (item) item.click();
+    await new Promise(function (r) { setTimeout(r, 900); });
+    document.startViewTransition = orig;
+    return { support: true, dist: Math.round(dist * 10) / 10, dir: dir, residual: residual,
+             opaqueAt: opaqueAt, settleAt: settleAt,
+             skeletonAtSnapshot: skeletonAtSnapshot, contentLenAtSnapshot: contentLenAtSnapshot,
+             h1AtSnapshot: h1AtSnapshot };
+  })()`);
+  if (!slide.support) console.log("  · 浏览器不支持 View Transitions，跳过笔记页滑入检查");
+  else {
+    const shapeOk = slide.dir === 'left' && slide.dist >= 12 && slide.dist <= 40 &&
+      slide.residual !== null && slide.residual >= 8 && slide.settleAt >= 200;
+    const contentOk = slide.skeletonAtSnapshot === false && slide.contentLenAtSnapshot > 2000 &&
+      !!slide.h1AtSnapshot;
+    if (shapeOk && contentOk) {
+      ok("笔记页从左滑入：位移 " + slide.dist + "px（克制）、新页显形时（t=" + slide.opaqueAt +
+        "ms）仍剩 " + slide.residual + "px 在滑动，t=" + slide.settleAt + "ms 落定");
+      ok("笔记页滑入的是真实正文：快照里没有骨架屏（h1=「" + slide.h1AtSnapshot +
+        "」，正文 " + slide.contentLenAtSnapshot + " 字符）");
+    } else if (!shapeOk) {
+      fail("笔记页滑入不符合预期（应为左→右、距离 12~40px、且位移在淡入后继续）：" + JSON.stringify(slide));
+    } else {
+      fail("笔记页滑入的是空壳（正文在过渡后才渲染，观感等于没有缓动）：" + JSON.stringify(slide));
+    }
+  }
+
+  /* 17) 三层降级：系统开启「减少动态效果」时不隐藏正文，且主题退回同步切换 */
   await cdp.send("Emulation.setEmulatedMedia", { media: "screen", features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await cdp.send("Page.navigate", { url: BASE + "/?path=" + encodeURIComponent(opened.path) });
   await sleep(2000);
@@ -532,7 +691,7 @@ class CDP {
   if (reduced.syncTheme) ok("减少动态效果下主题同步切换（不再等 View Transition）");
   else fail("减少动态效果下主题未同步切换");
 
-  /* 17) 悬停触发的微动：「更多」按钮图标上移 1px。
+  /* 18) 悬停触发的微动：「更多」按钮图标上移 1px。
    *     （CTA 光扫 / 极光描边已在 EDITION 层删除，旧的对应断言一并移除。） */
   await cdp.send("Page.navigate", { url: BASE + "/" });
   await sleep(2200);
@@ -555,7 +714,7 @@ class CDP {
     else fail("「更多」按钮悬停无微动：" + JSON.stringify(icon));
   }
 
-  /* 18) 文件列表行尾的复习进度环：数量合理、data-pct 与内联 --pct 一致、conic + 遮罩真的生效 */
+  /* 19) 文件列表行尾的复习进度环：数量合理、data-pct 与内联 --pct 一致、conic + 遮罩真的生效 */
   const rings = await cdp.eval(`(function(){
     var list = document.getElementById('file-list');
     if (!list) return { skip: true };

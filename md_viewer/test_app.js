@@ -215,11 +215,25 @@ const APP_JS = inlineScripts[inlineScripts.length - 1][1];
     "--glow-a:"].every((t) => APP.includes(t));
   const motionKeyframes = ["@keyframes rise", "@keyframes bar-grow", "@keyframes mark-pop",
     "@keyframes pulse-ring", "@keyframes sheen", "@keyframes breathe",
-    "@keyframes vt-out"].every((k) => APP.includes(k));
+    "@keyframes pane-out", "@keyframes pane-in-left"].every((k) => APP.includes(k));
   const pctProperty = /@property --pct \{/.test(APP);
   const viewTransition = APP.includes("startViewTransition") &&
     APP.includes("view-transition-name: pane") &&
-    APP.includes("::view-transition-old(pane)");
+    APP.includes("::view-transition-old(pane)") &&
+    APP.includes("view-transition-name: vhome") &&
+    APP.includes("view-transition-name: vreview") &&
+    APP.includes("@keyframes mv-rise") &&
+    APP.includes("@keyframes mv-fade") &&
+    /@keyframes mv-rise\s*\{\s*from\s*\{[^}]*translateY\(28px\)[^}]*scale\(\.99\)[^}]*\}/.test(APP) &&
+    /@keyframes mv-out\s*\{\s*to\s*\{[^}]*translateY\(-16px\)/.test(APP) &&
+    /* 位移与淡入必须拆成两条动画：合在一起时位移最大的一刻新页还几乎全透明，等于看不见 */
+    /::view-transition-new\(vhome\),\s*::view-transition-new\(vreview\)\s*\{[^}]*mv-fade[^}]*mv-rise/s.test(APP) &&
+    /* 交叉淡入要短、位移要长：淡入若跟着位移一起拖，两页长时间半透明叠着，位移会被糊掉 */
+    /mv-fade 90ms\b/.test(APP) && /mv-rise 340ms\b/.test(APP) &&
+    /* 笔记页(pane)从左侧滑入：距离克制在 24px，淡入 90ms、位移 300ms 同样拆开 */
+    /@keyframes pane-in-left\s*\{\s*from\s*\{\s*transform:\s*translateX\(-24px\)/.test(APP) &&
+    /::view-transition-new\(pane\)\s*\{[^}]*mv-fade 90ms[^}]*pane-in-left 300ms/s.test(APP) &&
+    !/#content:not\(\.hidden\), #home-page:not\(\.hidden\), #review-page:not\(\.hidden\)/.test(APP);
   const motionFallbacks = /prefersReducedMotion\(\)/.test(APP) &&
     /typeof document\.startViewTransition !== "function"/.test(APP) &&
     /typeof document\.body\.animate !== "function"/.test(APP) &&
